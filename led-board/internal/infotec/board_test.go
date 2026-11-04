@@ -85,7 +85,7 @@ func TestFixturesStayWithinRows(t *testing.T) {
 	for _, size := range sizes {
 		for _, name := range fixtures.Names {
 			b := newSizedBoard(t, size[0], size[1])
-			h := font.PISTall.Height
+			h := font.InfotecRegular.Height
 			run(t, b, name, 40*time.Second, func(now time.Time, _ bool, f *frame.Frame) {
 				g := b.geo
 				allowed := [][2]int{
@@ -139,7 +139,7 @@ func TestFirstTrainChangeSlidesOut(t *testing.T) {
 				b.last.info.on, b.last.lower[0].on, b.last.lower[1].on)
 		}
 		g := b.geo
-		if x, y, lit := litOutside(f, [2]int{g.firstY, g.firstY + font.PISTall.Height}, [2]int{g.sepY, g.sepY + 1},
+		if x, y, lit := litOutside(f, [2]int{g.firstY, g.firstY + font.InfotecRegular.Height}, [2]int{g.sepY, g.sepY + 1},
 			[2]int{g.clockY, g.clockY + font.InfotecClock.Height}); lit {
 			t.Fatalf("at %v: dot lit at (%d,%d) during the slide-out", now.Sub(fixtures.Clock), x, y)
 		}
@@ -267,11 +267,11 @@ func TestDividingTrainDestinationsShareALineWhenTheyFit(t *testing.T) {
 	b := newTestBoard(t)
 	r := b.derive(fixtures.Steps("dividing-service")[0]).rows[0]
 	at := b.steadyStart.Add(destinationPage * time.Millisecond)
-	joinedW := font.PISTall.Width(r.joined)
-	if got := b.rowScene(&r, at, font.PISTall, joinedW).dest; got != r.joined {
+	joinedW := font.InfotecRegular.Width(r.joined)
+	if got := b.rowScene(&r, at, font.InfotecRegular, joinedW).dest; got != r.joined {
 		t.Errorf("dest with room = %q, want %q", got, r.joined)
 	}
-	if got := b.rowScene(&r, at, font.PISTall, joinedW-1).dest; got != "& Littlehampton" {
+	if got := b.rowScene(&r, at, font.InfotecRegular, joinedW-1).dest; got != "& Littlehampton" {
 		t.Errorf("dest without room = %q, want the second page", got)
 	}
 }
@@ -392,6 +392,35 @@ func TestPagesFadeOut(t *testing.T) {
 	}
 }
 
+func TestCallingPageFadesIn(t *testing.T) {
+	b := newTestBoard(t)
+	var appearAt, litAt time.Time
+	levels := map[int]bool{}
+	run(t, b, "busy-board", 10*time.Second, func(now time.Time, _ bool, _ *frame.Frame) {
+		info := b.last.info
+		if b.infoPage != 1 || !info.on || info.prefix == "" || !litAt.IsZero() {
+			return
+		}
+		if appearAt.IsZero() {
+			appearAt = now
+		}
+		levels[info.unlit] = true
+		if info.unlit == 0 {
+			litAt = now
+			return
+		}
+		if !b.NextTick(now).IsZero() {
+			t.Fatalf("at %v: board would sleep through the fade-in", now.Sub(fixtures.Clock))
+		}
+	})
+	if !levels[fadeLevels] || len(levels) < 20 {
+		t.Fatalf("fade-in levels seen: %v", levels)
+	}
+	if got := litAt.Sub(appearAt); got != callingFadeIn*time.Millisecond {
+		t.Fatalf("calling page took %v to fade in", got)
+	}
+}
+
 func TestCallingPointsScroll(t *testing.T) {
 	b := newTestBoard(t)
 	g := b.geo
@@ -417,18 +446,18 @@ func TestCallingPointsScroll(t *testing.T) {
 		}
 		lastX = b.last.info.x
 		for x := range g.destX {
-			for y := b.geo.infoY; y < b.geo.infoY+font.PISTall.Height; y++ {
-				if x > font.PISTall.Width("Calling at:") && f.At(x, y) != frame.Black {
+			for y := b.geo.infoY; y < b.geo.infoY+font.InfotecRegular.Height; y++ {
+				if x > font.InfotecRegular.Width("Calling at:") && f.At(x, y) != frame.Black {
 					t.Fatalf("at %v: list dot lit at (%d,%d), left of its area", now.Sub(fixtures.Clock), x, y)
 				}
 			}
 		}
 	})
-	// The information page holds for 8 s; the calling page then appears after 0.5 s and moves after 1 s.
+	// The information page holds for 8 s; the calling page then appears after 0.5 s and moves straight away.
 	if got := prefixAt.Sub(fixtures.Clock); got != (infoHold+pageAppearDelay)*time.Millisecond {
 		t.Fatalf("calling points prefix shown at %v", got)
 	}
-	if got := moveAt.Sub(fixtures.Clock); got != (infoHold+scrollPauseAtEnds)*time.Millisecond {
+	if got := moveAt.Sub(fixtures.Clock); got != (infoHold+pageAppearDelay)*time.Millisecond {
 		t.Fatalf("calling points started moving at %v", got)
 	}
 }
@@ -507,7 +536,7 @@ func TestLowerRowsSwap(t *testing.T) {
 func TestGeometry(t *testing.T) {
 	g := newGeometry(testW, testH, 0)
 	want := geometry{
-		w: 256, h: 64, ch: 6, prefixW: 18, stdX: 23, colonCell: 3, timeW: 27, destX: 55, destW: 139, exptW: 28, infoDestX: 55,
+		w: 256, h: 64, ch: 6, prefixW: 18, stdX: 23, colonCell: 3, timeW: 27, destX: 55, destW: 139, infoDestX: 55,
 		firstY: 0, infoY: 17, sepY: 33, secondY: 38, infoSlide: 13, swapTravel: 13, lineY: [3]int{2, 19, 35},
 		clockX: 98, clockY: 52, clockCell: 9, colon: 3, full: g.full,
 	}

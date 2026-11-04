@@ -30,15 +30,21 @@ hands each frame to the panel in a single call.
 The renderer never talks to hardware. Anything that implements `frame.Display` can show the board, so a
 different panel or an on-screen viewer is one small package.
 
-The website's build runs `just web` to compile the boards for it; see
-[docs/build.md](docs/build.md#building-for-the-web).
+The website's build runs `just web` to compile the boards for it, and `just manager` embeds the same build in the
+Pi management UI for its previews; see [docs/build.md](docs/build.md#building-for-the-web).
 
 ## Build and deploy
 
 For a ready-to-flash SD card, download the artifact from the **DietPi image** GitHub Actions workflow.
 It starts the board and a **DepartureBoard** Wi-Fi hotspot (password **DotMatrix**). Join it and open
-**http://192.168.4.1** to set up Wi-Fi and edit every board setting. Once connected to your network, use
+**http://192.168.4.1**. Setup asks for a new board password, checks the panel layout and colour order on
+the board itself, and then sets the station and Wi-Fi. Once connected to your network, use
 **http://departureboard.local**. The config also remains at the root of the card as `departure-board.toml`.
+
+**Board settings** shows each display option as a picture of the board with that option, and a preview of the
+board with every setting on the page, including changes that you haven't saved. Your browser draws them with the
+board's own renderer, so the Pi's processor stays free for the panel. The preview plays example trains, which you
+choose below it.
 See [the DietPi image instructions](docs/build.md#dietpi-sd-card-image).
 
 See [docs/build.md](docs/build.md). In short:
@@ -140,11 +146,17 @@ the full-size row also aligns destinations. Turn it off to keep the lower row's 
 left-aligned prefix. It only affects Infotec displays with an active platform box. The website settings
 and Pi management UI expose the same toggle; the CLI flag is `-align-platform-rows=false`.
 
+`service_separator` (default `true`) draws the dim line between the first train and the later trains on the
+Infotec board. Set it to `false` to leave the line out; a platform box keeps its own outline. The website settings
+and Pi management UI expose the same toggle; the CLI flag is `-service-separator=false`.
+
 `compact_lower_row` (default `true`) places the lower service row beside a small clock when the platform
 box is enabled, with the row and clock vertically centred between the separator and the bottom edge.
 Disable it to put the main clock beneath the row. Both clocks use the corresponding
 "Clock" and "Small Clock" faces in `internal/font/fonts/infotec-clock.yaff` and
-`internal/font/fonts/infotec-small-clock.yaff`; the compact service text uses `infotec-small.yaff`.
+`internal/font/fonts/infotec-small-clock.yaff`; the compact service row beside the clock uses
+`infotec-10x4.yaff`. When a train formation is shown and the clock is beneath the lower service row, that
+row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`.
 
 `clock_style` selects `normal`, `small-seconds`, or `small` (small everything). The small-seconds
 layout displays HH:MM followed by small seconds with a gap and no second colon. The compact service row
@@ -170,7 +182,7 @@ When details are available, all coaches share five-second pages: identifiers, lo
 skip that page, while loading and facilities remain visible. Set `coach_letter_tocs = []` to hide all coach letters.
 The Pi management UI exposes this list; `-coach-letter-tocs VT,GR` and `BOARD_COACH_LETTER_TOCS=VT,GR`
 override it. The browser uses the same defaults and accepts a `coachLetterTocs` array.
-Loading fills the interior from the floor upwards in proportion to the percentage at `loading_brightness` (50 or 100 percent, default 50). The website offers the same Loading fill brightness setting.
+Loading fills the interior from the floor upwards in proportion to the percentage at `loading_brightness` (50, 75 or 100 percent, default 50). The website offers the same Loading fill brightness setting.
 Unknown loads remain hollow. Facility pages use the "Small formation contents" font: `§` for accessibility,
 `#` for cycles, `±` for toilets, `€` for food and `1st` for first class (including mixed-class coaches). Standard class is implicit.
 Coaches with fewer facilities hold their highest-priority facility for the spare slots (accessibility,
@@ -200,7 +212,7 @@ and update (an empty list clears it). Notices are not currently rendered by the 
 `scroll_speed` sets how fast text scrolls, in dots per second. The defaults are 48 for Daktronics (the web
 board's 550 px/s) and 60 for Infotec (the web's 77 dots/s reads too fast on the panel).
 
-`small_scrolling_text = true` uses the Infotec "Small main row" font for calling points and service
+`small_scrolling_text = true` uses the "Infotec 10x4" font for calling points and service
 information, including their prefixes and pages that fit without scrolling. It defaults to `false`.
 The website and Pi management UI offer a Use smaller scrolling text toggle. The command-line flag is
 `-small-scrolling-text`, the environment variable is `BOARD_SMALL_SCROLLING_TEXT=true`, and the browser
@@ -219,8 +231,9 @@ of refreshes, and the PWM bit depth is the most the panel manages at that rate: 
 the half-brightness separator need.
 
 The panel defaults suit two chained 128x64 panels on a bare adapter board (`--led-rows=64 --led-cols=128
---led-chain=2 --led-slowdown-gpio=2 --led-pwm-lsb-nanoseconds=100`). If red and blue come out swapped, set
-`rgb_sequence = "BGR"` in the `[led]` table; for a HAT, set `gpio_mapping`. Every `rpi-rgb-led-matrix` flag
+--led-chain=2 --led-slowdown-gpio=2 --led-pwm-lsb-nanoseconds=100`). If the colours come out wrong, use
+**Identify the colour order** in the management UI's LED panels settings, or set `rgb_sequence`, such as `"BGR"`, in
+the `[led]` table; for a HAT, set `gpio_mapping`. Every `rpi-rgb-led-matrix` flag
 is available under its usual name, and as a key in the `[led]` table without the `led-` prefix. Run
 `/opt/departure-board/board -h` for the full list.
 
@@ -281,7 +294,7 @@ On GitHub, the board screenshots workflow rewrites them and commits any change t
 go install github.com/aperturerobotics/protobuf-go-lite/cmd/protoc-gen-go-lite@v0.19.0
 ```
 
-All ten native dot fonts are YAFF files in [`internal/font/fonts`](internal/font/fonts). Go embeds and
+All eleven native dot fonts are YAFF files in [`internal/font/fonts`](internal/font/fonts). Go embeds and
 parses them once at startup using `github.com/davwheat/yaff-go`; there is no font-generation step.
 Edit these files directly, or open `../tools/font-builder.html`, import a `.yaff` file, edit its glyphs,
 and download the selected font as YAFF. The editor preserves metadata, glyph metrics, comments and

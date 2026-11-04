@@ -6,6 +6,7 @@ import { digestState, stateDigest } from '../src/live/digest'
 import { fromBinary } from '@bufbuild/protobuf'
 import { ClientMessageSchema } from '../src/live/gen/darwin/live/v2/live_pb'
 import { decodeServerMessage } from '../src/live/wire'
+import { expandPlatforms } from '../src/live/stationPlatforms'
 import { encodeServerMessage } from './encode'
 import fixture from './snapshot.json'
 import serviceSnapshot from './fixtures/snapshot.json'
@@ -922,6 +923,34 @@ test('the initial snapshot displays five published platforms without waiting for
   const restricted = reduceCIS(null, initial)!
   assert.equal(displayServices(restricted, ['2'], false, false).services.length, 3)
   assert.equal(displayServices(restricted, ['2'], false, true).services.length, 5)
+})
+
+test('a board for part of a subdivided platform shows trains for the whole platform, and never the other part', () => {
+  const subdivisions = { '4': ['4A', '4B'] }
+  assert.deepEqual(expandPlatforms(['4a'], subdivisions), ['4', '4A'])
+  assert.deepEqual(expandPlatforms(['4'], subdivisions), ['4', '4A', '4B'])
+  assert.deepEqual(expandPlatforms(['4C'], subdivisions), ['4C'], 'a platform that is not a part stays apart')
+  assert.equal(expandPlatforms(null, subdivisions), null, 'a board watching the whole station stays so')
+
+  const initial = snapshot()
+  initial.movements = ['4', '4A', '4B', '4C'].map(number => ({
+    ...structuredClone(initial.movements[0]),
+    id: `on-${number}`,
+    platform: { number, confirmed: true, suppressed: false, source: null },
+  }))
+  initial.ordering = initial.movements.map(movement => movement.id)
+  const state = reduceCIS(null, initial)!
+  const shown = (platforms: string[]) =>
+    displayServices(state, expandPlatforms(platforms, subdivisions), false, false).services.map(service => service.id)
+
+  assert.deepEqual(shown(['4A']), ['on-4', 'on-4A'])
+  assert.deepEqual(shown(['4B']), ['on-4', 'on-4B'])
+  assert.deepEqual(shown(['4']), ['on-4', 'on-4A', 'on-4B'])
+
+  const widened = { ...initial.movements[1], platform: { ...initial.movements[1].platform, number: '4' } }
+  const next = reduceCIS(state, update({ upserts: [widened] }))!
+  assert.deepEqual(platformAlterations(state, next, expandPlatforms(['4A'], subdivisions)), [], 'a train still at 4A leaves no 4A board')
+  assert.deepEqual(platformAlterations(state, next, expandPlatforms(['4B'], subdivisions)), [widened.id], 'it arrives on the 4B board')
 })
 
 // The .pb files are frames darwin-browser's own encoder wrote, and the .json beside each is the

@@ -23,6 +23,9 @@ var testTimings = timings{
 	write:       time.Second,
 	baseBackoff: 20 * time.Millisecond,
 	maxBackoff:  100 * time.Millisecond,
+
+	platforms:      time.Hour,
+	platformsRetry: 50 * time.Millisecond,
 }
 
 // fakeService is a CIS service the test drives by hand: it hands each accepted connection to the test and
@@ -31,12 +34,19 @@ type fakeService struct {
 	server   *httptest.Server
 	conns    chan *websocket.Conn
 	commands chan *pb.ClientMessage
+	// platforms is the body of /v1/platforms.
+	platforms string
 }
 
 func newFakeService(t *testing.T) *fakeService {
 	t.Helper()
-	s := &fakeService{conns: make(chan *websocket.Conn, 8), commands: make(chan *pb.ClientMessage, 8)}
+	s := &fakeService{conns: make(chan *websocket.Conn, 8), commands: make(chan *pb.ClientMessage, 8), platforms: `{"crs":"TST","platforms":["1","2","3"]}`}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/platforms" && r.URL.Query().Get("crs") == "TST" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(s.platforms))
+			return
+		}
 		if r.URL.Path != "/v1/cis/live" || r.URL.Query().Get("crs") != "TST" || r.URL.Query().Get("heartbeat") != "30" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
@@ -379,5 +389,55 @@ func TestFormationDetailsUpdateThroughWebsocket(t *testing.T) {
 	s.send(t, conn, update)
 	if got := expectView(t, views, true, 1).Services[0]; len(got.Coaches) != 0 || got.Length != 0 {
 		t.Fatalf("stale formation: %+v", got)
+	}
+}
+
+func TestBoardForPartOfASubdividedPlatformShowsTrainsForTheWholePlatform(t *testing.T) {
+	s := newFakeService(t)
+	s.platforms = `{"crs":"TST","platforms":["4","4A","4B","4C"],"subdivisions":{"4":["4A","4B"]}}`
+	views := startClient(t, s, []string{"4a"})
+	conn := s.accept(t)
+	departs := time.Now().Add(10 * time.Minute)
+	var movements []*pb.Movement
+	for i, platform := range []string{"4", "4A", "4B", "4C"} {
+		movements = append(movements, movementFrame("on-"+platform, platform, departs.Add(time.Duration(i)*time.Minute)))
+	}
+	s.send(t, conn, snapshotFrame(1, movements, nil))
+
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case view := <-views:
+			var platforms []string
+			for _, service := range view.Services {
+				platforms = append(platforms, service.Platform)
+			}
+			if fmt.Sprint(platforms) == "[4 4A]" {
+				return
+			}
+			if fmt.Sprint(platforms) != "[4A]" {
+				t.Fatalf("a board for 4A shows %v, want [4 4A]", platforms)
+			}
+		case <-deadline:
+			t.Fatal("the board never showed the train for the whole of platform 4")
+		}
+	}
+}
+
+func TestExpandPlatformsMirrorsTheStreamFilter(t *testing.T) {
+	subdivisions := map[string][]string{"4": {"4A", "4B"}}
+	for _, c := range []struct {
+		platforms []string
+		want      string
+	}{
+		{[]string{"4a"}, "[4 4A]"},
+		{[]string{"4"}, "[4 4A 4B]"},
+		{[]string{"4C"}, "[4C]"},
+		{[]string{"4A", "4B"}, "[4 4A 4B]"},
+		{nil, "[]"},
+	} {
+		if got := fmt.Sprint(ExpandPlatforms(c.platforms, subdivisions)); got != c.want {
+			t.Errorf("ExpandPlatforms(%v) = %s, want %s", c.platforms, got, c.want)
+		}
 	}
 }

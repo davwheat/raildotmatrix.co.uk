@@ -6,11 +6,23 @@ import (
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/frame"
 )
 
+// lowerFace is the lower row's text face. The row narrows when the clock shares it, and drops to 10x5 when a
+// formation leaves less height above the clock.
 func (g *geometry) lowerFace() *font.Face {
-	if g.compact {
-		return font.InfotecSmall
+	switch {
+	case g.compact:
+		return font.Infotec10x4
+	case g.details:
+		return font.Infotec10x5
 	}
-	return font.PISTall
+	return font.InfotecRegular
+}
+
+func (g *geometry) lowerPrefixFace() *font.Face {
+	if g.compact || g.details {
+		return font.Infotec10x4
+	}
+	return font.InfotecRegular
 }
 
 // compactRow is where the compact lower row puts each column, which depends on the width of its expected time.
@@ -23,7 +35,7 @@ type compactRow struct {
 }
 
 func (b *Board) compactLayout(etd string) compactRow {
-	g, text := &b.geo, font.InfotecSmall
+	g, text := &b.geo, font.Infotec10x4
 	l := compactRow{ch: text.Advance('0'), colon: 2}
 	l.timeW = 4*l.ch + l.colon
 	l.prefixW = text.Width("3rd")
@@ -49,7 +61,7 @@ func (b *Board) compactLayout(etd string) compactRow {
 }
 
 func (b *Board) drawCompactRow(f *frame.Frame, r *rowScene, colour frame.RGB) {
-	g, text := &b.geo, font.InfotecSmall
+	g, text := &b.geo, font.Infotec10x4
 	c := g.secondBand()
 	y := g.secondY + r.dy
 	l := b.compactLayout(r.etd)

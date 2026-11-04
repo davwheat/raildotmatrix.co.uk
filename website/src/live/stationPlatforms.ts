@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 
 export type StationPlatforms =
   | { status: 'loading' }
-  | { status: 'ready'; platforms: string[] }
+  /** `subdivisions` maps a platform used whole on some days and in parts on others (Birmingham New Street's 4) to its parts. */
+  | { status: 'ready'; platforms: string[]; subdivisions: Record<string, string[]> }
   /** Darwin Browser describes no platform here, or couldn't answer. Either way, nothing is known about the station. */
   | { status: 'unavailable' }
 
@@ -20,10 +21,38 @@ export async function fetchStationPlatforms(base: string, crs: string, signal?: 
   const response = await fetch(platformsUrl(base, crs), { signal })
   if (!response.ok) return { status: 'unavailable' }
 
-  const body: { platforms?: unknown } = await response.json()
+  const body: { platforms?: unknown; subdivisions?: unknown } = await response.json()
   if (!Array.isArray(body.platforms) || body.platforms.length === 0) return { status: 'unavailable' }
 
-  return { status: 'ready', platforms: [...body.platforms].map(String).sort(comparePlatforms) }
+  return {
+    status: 'ready',
+    platforms: [...body.platforms].map(String).sort(comparePlatforms),
+    subdivisions: readSubdivisions(body.subdivisions),
+  }
+}
+
+function readSubdivisions(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([platform, parts]) => (Array.isArray(parts) && parts.length > 0 ? [[platform, parts.map(String)]] : [])),
+  )
+}
+
+/**
+ * The platforms a board watching `platforms` must show, as Darwin Browser's stream filter widens them: a board for 4A
+ * also shows trains for the whole of 4, which stand at 4A too, and a board for 4 shows 4A and 4B. A board for 4A never
+ * shows 4B.
+ */
+export function expandPlatforms(platforms: string[] | null, subdivisions: Record<string, string[]>): string[] | null {
+  if (!platforms?.length) return platforms
+  const selected = new Set(platforms.map(platform => platform.toUpperCase()))
+  const out = new Set(selected)
+  for (const [whole, parts] of Object.entries(subdivisions)) {
+    const upperParts = parts.map(part => part.toUpperCase())
+    if (selected.has(whole.toUpperCase())) upperParts.forEach(part => out.add(part))
+    if (upperParts.some(part => selected.has(part))) out.add(whole.toUpperCase())
+  }
+  return [...out].sort(comparePlatforms)
 }
 
 export function comparePlatforms(a: string, b: string): number {

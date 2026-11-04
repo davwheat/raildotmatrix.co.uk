@@ -64,15 +64,29 @@ are replaced.
    with password **DotMatrix**. Wi-Fi setup works without internet access. The default panel layout is
    two chained 128×64 panels; change it in the GUI or in `departure-board.toml` at the root of the card.
 4. Join the hotspot. Open **http://192.168.4.1** and sign in with board password **DotMatrix**.
-   Under **Wi-Fi & connection**, select or enter your network and connect. The hotspot disconnects
-   while the Pi joins that network. If connection fails, the hotspot returns automatically.
+   Setup then takes you through these steps, one page each:
+   1. **Password**: choose a new board password. The board refuses every other change until the
+      password is no longer `DotMatrix`, including on boards set up before this step existed.
+   2. **Panels**: check the panel size, chain length and adapter wiring. Saving restarts the display
+      with each panel outlined and numbered, so a missing, repeated or misordered panel stands out.
+   3. **Colours**: the board lights each of red, green and blue in turn, and you choose the colour
+      that you see. The board works out `led.rgb_sequence` from your answers, restarts, and shows
+      red, green and blue bands for you to confirm.
+   4. **Station**: enter a three-letter station code and choose the board style.
+   5. **Wi-Fi**: select or enter your network and connect, or finish setup to keep an Ethernet or
+      existing connection. The hotspot disconnects while the Pi joins that network. If connection
+      fails, the hotspot returns automatically.
 5. Join the same network on your phone/computer and open **http://departureboard.local**. Ethernet
    also uses DHCP. The board advertises its hostname and HTTP service with Avahi/mDNS; use the IP
    address shown on the panel or in your router if your network does not support mDNS.
-6. In **Board settings**, enter a three-letter station code and save. All board and panel options,
-   including the advanced settings, are editable through the GUI. Saving validates the settings,
-   backs up the previous file and restarts the display. The **Device** tab changes the web password
-   and restarts the display. The hotspot password remains `DotMatrix`.
+6. All board and panel options, including the advanced settings, are editable in **Board settings**.
+   Saving validates the settings, backs up the previous file and restarts the display. The **Device**
+   tab changes the web password, restarts the display and runs setup again. The hotspot password
+   remains `DotMatrix`.
+
+Setup records how far it got, so signing in again resumes at the same step. A board whose config
+already names a station skips setup, apart from the password step. Each tab and setup step has its
+own address, such as `/network` or `/setup/colours`, so that a reload or bookmark returns to it.
 
 Until a station is configured, the LED matrix shows these instructions:
 
@@ -87,6 +101,17 @@ The manager checks the wireless driver's associated stations every three seconds
 that status once per second, so joining/leaving normally updates the instructions within four seconds.
 Long lines scroll and smaller panel layouts page through the instructions. Setting a station code
 switches to live departures; clearing it restores the setup display.
+
+If a configured board can't join its saved Wi-Fi network, the manager falls back to the hotspot. When
+the board then has no departures feed and no other network, it shows `Wi-Fi connection lost` /
+`Connect to DepartureBoard` / `Password: DotMatrix` in place of the departures. When a device joins the
+hotspot, the board shows the setup URLs. When the feed returns, for example over Ethernet, the
+departures replace the instructions.
+
+The setup test patterns work whatever the board shows. The manager writes the requested pattern to
+`/run/departure-board/test-pattern.json`, beside the network status, and sends the board `SIGUSR1`. The
+board also reads the file when it starts, so a pattern requested with a restart shows from the first
+frame. A pattern ends when setup moves on, when settings are saved, or after 10 minutes.
 
 The config remains **`departure-board.toml` at the root of the boot partition**, mounted on the Pi at
 `/boot/firmware/departure-board.toml`. It can still be edited by hand. Brightness applies live; restart
@@ -153,6 +178,7 @@ From `led-board`:
 
 ```sh
 go build -o build/board-native ./cmd/board
+just ZOPFLI_ITERATIONS=1 manager-boards
 go build -o build/manage-native ./cmd/manage
 mkdir -p build/management-demo
 cp deploy/departure-board.toml build/management-demo/board.toml
@@ -163,8 +189,13 @@ build/manage-native -demo -listen 127.0.0.1:8098 \
   -status "$PWD/build/management-demo/network.json"
 ```
 
-Open http://127.0.0.1:8098 and sign in with `DotMatrix`. Demo mode simulates networks and service
-restarts, while config validation and persistence work against the separate demo file. Developer SSH
+`just manager-boards` builds the boards that draw the settings previews, which the manager embeds. Without it,
+the settings page works but shows no previews. Rebuild the manager after you change a file in
+`internal/management/web`, because the manager embeds those too.
+
+Open http://127.0.0.1:8098, sign in with `DotMatrix`, and then choose a new password. Demo mode simulates
+networks and service restarts, while config validation and persistence work against the separate demo file.
+It writes test pattern requests beside `network.json` but doesn't signal a board. Developer SSH
 keys are saved to `state/ssh/authorized_keys` in the demo directory; they do not enable host SSH access.
 
 ## Local settings
@@ -185,7 +216,7 @@ PI_HOST=board@departure-board.local
 | `BIN_DIR` | `/opt/departure-board` | Where the binaries are installed on the Pi. |
 | `PANEL_TEST_FLAGS` | none | Extra flags for `just run-panel-test`, such as `-led-rgb-sequence=BGR`. |
 | `WEB_DIR` | `../website/public/led-board` | Where `just web` writes the WebAssembly bundle. |
-| `ZOPFLI_ITERATIONS` | `15` | How hard `just web` compresses the bundle. `1` takes half the time and makes a bundle about 0.2% larger. |
+| `ZOPFLI_ITERATIONS` | `15` | How hard `just web` and `just manager-boards` compress the bundle. `1` takes half the time and makes a bundle about 0.2% larger. |
 | `ZIG_TARGET` | `aarch64-linux-gnu.2.41` | The target triple and glibc version to build for. |
 
 Environment variables of the same names override the file, and so does setting
@@ -207,6 +238,9 @@ Run `just --list` for a summary. `just` on its own builds the board.
 | `just run-panel-test` | Pauses the board service, runs the deployed `panel-test` for five seconds with a CPU snapshot from `top`, and then resumes the service. |
 | `just release-assets` | Builds both binaries and packs them, with the managed system files, into update assets and unsigned manifests in `build/release`. |
 | `just bootstrap-updater` | Gives a board flashed with `v0.0.0-alpha.1` an updater. See [Over-the-air updates](updates.md). |
+| `just manager` | Cross-compiles `cmd/manage` into `build/manage`, with the boards for its previews from `just manager-boards`. |
+| `just manager-boards` | Builds the boards as WebAssembly and bundles them into `internal/management/boards`, which the manager embeds. |
+| `just wasm` | Compiles `cmd/wasm` into `build/wasm/board.wasm`. |
 | `just web` | Builds the boards as WebAssembly and bundles them into `WEB_DIR`. |
 | `just clean` | Deletes the `build` directory. |
 
@@ -288,6 +322,13 @@ is described at the top of `cmd/wasm/main.go`.
 
 `WEB_DIR` defaults to the website's `public/led-board` directory, which git ignores. The website's `pnpm build`
 runs `just web`, and `pnpm dev` runs it with `ZOPFLI_ITERATIONS=1`, so you don't need to run it yourself.
+
+`just manager-boards` writes the same bundle into `internal/management/boards`, which git also ignores, and the
+manager embeds it to draw the previews in **Board settings**. The manager serves the module with
+`Content-Encoding: gzip`, so the browser inflates it on arrival. The page needs the `'wasm-unsafe-eval'` source in
+the manager's `Content-Security-Policy` to compile it. The previews call `ledDepartureBoard.render` for each option
+and `ledDepartureBoard.create` with a `fixture` for the combined preview, so they play the built-in examples rather
+than the live feed.
 
 ## Running on a desktop
 

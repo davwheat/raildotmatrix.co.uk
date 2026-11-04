@@ -11,19 +11,29 @@ import (
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/fixtures"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/formats"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/infotec"
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/matrix"
 )
 
 func describeConfig(fs *flag.FlagSet) []configschema.Field {
 	choices := map[string][]string{
 		"board": formats.Names, "colour": {"amber", "white"},
-		"loading_brightness": {"50", "100"},
+		"loading_brightness": {"50", "75", "100"},
 		"formation_count":    {"none", "number", "coaches", "coaches-no-brackets", "carriages", "carriages-no-brackets"},
 		"clock_style":        {"normal", "small-seconds", "small"},
 		"ordinal_format":     {"suffix", "dot"},
 		"row_prefix":         {"ordinals", "platforms"},
 		"display":            {"matrix", "window", "png"},
 		"fixture":            append([]string{""}, fixtures.Names...),
-		"led.rgb_sequence":   {"RGB", "RBG", "GRB", "GBR", "BRG", "BGR"},
+		"led.rgb_sequence":   matrix.Sequences,
+		"led.gpio_mapping":   matrix.HardwareMappings,
+	}
+	infotec, daktronics := []string{"infotec"}, []string{"daktronics"}
+	boards := map[string][]string{
+		"loading_brightness": infotec, "formation_count": infotec, "coach_letter_tocs": infotec, "formation_icons": infotec,
+		"clock_style": infotec, "compact_lower_row": infotec, "platform_box": infotec, "align_platform_rows": infotec,
+		"small_scrolling_text": infotec, "ampersand_calling_points": infotec, "service_separator": infotec,
+		"worldline": daktronics, "page_destinations": daktronics, "reserve_etd_column": daktronics,
+		"clear_down_warning_to_cis": daktronics,
 	}
 	var fields []configschema.Field
 	fs.VisitAll(func(f *flag.Flag) {
@@ -33,7 +43,7 @@ func describeConfig(fs *flag.FlagSet) []configschema.Field {
 		value := flagValue{flag: f}
 		fields = append(fields, configschema.Field{
 			Key: key(f.Name), Type: value.ValueType(), Help: f.Usage,
-			Default: value.value(), Choices: choices[key(f.Name)], Automatic: boardChosen[f.Name],
+			Default: value.value(), Choices: choices[key(f.Name)], Automatic: boardChosen[f.Name], Boards: boards[key(f.Name)],
 		})
 	})
 	return fields
@@ -51,8 +61,8 @@ func validateConfig(c config) error {
 	if err := infotec.ValidateFormationCount(c.FormationCount); err != nil {
 		return err
 	}
-	if c.LoadingBrightness != 50 && c.LoadingBrightness != 100 {
-		return fmt.Errorf("loading brightness must be 50 or 100")
+	if c.LoadingBrightness != 50 && c.LoadingBrightness != 75 && c.LoadingBrightness != 100 {
+		return fmt.Errorf("loading brightness must be 50, 75 or 100")
 	}
 	if c.ClockStyle != "normal" && c.ClockStyle != "small-seconds" && c.ClockStyle != "small" {
 		return fmt.Errorf("clock style must be normal, small-seconds or small")
@@ -89,7 +99,7 @@ func validateConfig(c config) error {
 	if (o.PWMLSBNanoseconds != 0 && (o.PWMLSBNanoseconds < 50 || o.PWMLSBNanoseconds > 3000)) || o.PWMDitherBits < 0 || o.PWMDitherBits > 2 || o.RowAddrType < 0 || o.RowAddrType > 5 || o.ScanMode < 0 || o.ScanMode > 1 || o.GPIOSlowdown < 0 || o.GPIOSlowdown > 4 || o.Multiplexing < 0 {
 		return fmt.Errorf("invalid advanced panel timing or addressing settings")
 	}
-	if !slices.Contains([]string{"RGB", "RBG", "GRB", "GBR", "BRG", "BGR"}, o.RGBSequence) {
+	if !slices.Contains(matrix.Sequences, o.RGBSequence) {
 		return fmt.Errorf("RGB sequence must be a permutation of RGB")
 	}
 	return nil

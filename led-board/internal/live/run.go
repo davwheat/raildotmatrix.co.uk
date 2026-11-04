@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"runtime"
 	"slices"
@@ -45,6 +46,10 @@ type timings struct {
 	write       time.Duration
 	baseBackoff time.Duration
 	maxBackoff  time.Duration
+	// platforms is how often the station's subdivided platforms are reread, and platformsRetry how soon after a
+	// failed read. The service caches the list for an hour.
+	platforms      time.Duration
+	platformsRetry time.Duration
 }
 
 var defaultTimings = timings{
@@ -54,6 +59,9 @@ var defaultTimings = timings{
 	write:       10 * time.Second,
 	baseBackoff: time.Second,
 	maxBackoff:  30 * time.Second,
+
+	platforms:      time.Hour,
+	platformsRetry: time.Minute,
 }
 
 // A frame the service could send is far smaller than this; the cap bounds a misbehaving peer.
@@ -78,13 +86,19 @@ func run(ctx context.Context, cfg Config, t timings, emit func(model.View)) erro
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
 	b := &board{
-		log:      cfg.Logger.With("crs", cfg.CRS),
-		emit:     emit,
-		opts:     Options{Platforms: cfg.Platforms, ShowUnconfirmed: cfg.ShowUnconfirmed, HideTerminating: cfg.HideTerminating, LegacyTOCNames: cfg.LegacyTOCNames, MaxServices: cfg.MaxServices},
-		timings:  t,
-		boundary: time.NewTimer(time.Hour),
+		log:        cfg.Logger.With("crs", cfg.CRS),
+		configured: cfg.Platforms,
+		emit:       emit,
+		opts:       Options{Platforms: cfg.Platforms, ShowUnconfirmed: cfg.ShowUnconfirmed, HideTerminating: cfg.HideTerminating, LegacyTOCNames: cfg.LegacyTOCNames, MaxServices: cfg.MaxServices},
+		timings:    t,
+		boundary:   time.NewTimer(time.Hour),
 	}
 	b.boundary.Stop()
+	if len(cfg.Platforms) > 0 {
+		subdivisions := make(chan map[string][]string)
+		b.subdivisions = subdivisions
+		go watchSubdivisions(ctx, cfg, t, b.log, subdivisions)
+	}
 
 	attempts := 0
 	for {
@@ -154,6 +168,11 @@ type board struct {
 	emit    func(model.View)
 	opts    Options
 	timings timings
+
+	// configured is the platforms as configured, and opts.Platforms those widened by the station's subdivided
+	// platforms, which arrive on subdivisions.
+	configured   []string
+	subdivisions <-chan map[string][]string
 
 	state *State
 	// connected is whether the last emitted view was connected, so that a loss is announced once.
@@ -255,6 +274,47 @@ func (b *board) connect(ctx context.Context, target string) (received bool, err 
 			if b.state != nil {
 				b.publish(nil)
 			}
+		case subdivisions := <-b.subdivisions:
+			b.watch(ExpandPlatforms(b.configured, subdivisions))
+		}
+	}
+}
+
+// watch changes the platforms the board shows while it holds a state.
+func (b *board) watch(platforms []string) {
+	if slices.Equal(platforms, b.opts.Platforms) {
+		return
+	}
+	b.log.Info("watching platforms", "platforms", platforms)
+	b.opts.Platforms = platforms
+	b.projection.invalidate()
+	if b.state != nil {
+		b.publish(nil)
+	}
+}
+
+// watchSubdivisions reads the station's subdivided platforms now and every hour after. The stream is asked for the
+// platforms as configured and widens them itself, so the board must widen its own filter the same way, or it drops
+// the trains for the whole of a platform that the service sent to its parts. A failed read keeps the last answer.
+func watchSubdivisions(ctx context.Context, cfg Config, t timings, log *slog.Logger, out chan<- map[string][]string) {
+	client := &http.Client{Timeout: t.connect}
+	for {
+		subdivisions, err := FetchSubdivisions(ctx, client, cfg.BaseURL, cfg.CRS)
+		wait := t.platforms
+		if err != nil {
+			log.Warn("reading the station's platforms", "error", err)
+			wait = t.platformsRetry
+		} else {
+			select {
+			case out <- subdivisions:
+			case <-ctx.Done():
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
 		}
 	}
 }
