@@ -5,6 +5,7 @@ import { connectCIS } from '../live/cis'
 import { streamUrl } from '../live/connection'
 import { displayServices, nextDisplayBoundary, platformAlterations } from '../live/displayServices'
 import { useDataSource } from '../live/source'
+import { expandPlatforms, useStationPlatforms } from '../live/stationPlatforms'
 import type { CISState } from '../live/types'
 
 export function useServiceInformation(
@@ -24,6 +25,8 @@ export function useServiceInformation(
         .join(',')
     : ''
   const key = `${mode}:${baseUrl}:${station}:${platformKey}:${showUnconfirmed}`
+  // Only a board narrowed to some platforms of a live station needs the station's subdivided platforms.
+  const stationPlatforms = useStationPlatforms(baseUrl, mode === 'websocket' && platformKey ? station : '')
   const [data, setData] = useState<{ key: string; legacy?: StaffServicesResponse; cis?: CISState } | null>(null)
   const [boundaryVersion, setBoundaryVersion] = useState(0)
 
@@ -83,6 +86,11 @@ export function useServiceInformation(
     }
   }, [key, mode, baseUrl, station, platformKey, showUnconfirmed])
 
+  // The stream is asked for the platforms as chosen, and the service widens them itself; the board's own filter must
+  // widen them the same way, or it drops the trains for the whole of a platform that the service sent to its parts.
+  const subdivisions = stationPlatforms.status === 'ready' ? stationPlatforms.subdivisions : null
+  const watched = useMemo(() => expandPlatforms(platformKey ? platformKey.split(',') : null, subdivisions ?? {}), [platformKey, subdivisions])
+
   const [alterations, setAlterations] = useState(0)
   // A board that has just connected holds no earlier platform for any train, so its first state announces nothing.
   const compared = useRef<CISState | null>(null)
@@ -92,12 +100,10 @@ export function useServiceInformation(
     const previous = compared.current
     compared.current = state
     if (!state) return
-    const watched = platformKey ? platformKey.split(',') : null
     if (platformAlterations(previous, state, watched, hideTerminating).length > 0) setAlterations(count => count + 1)
-  }, [data, key, platformKey, hideTerminating])
+  }, [data, key, watched, hideTerminating])
 
   const current = data?.key === key ? data : null
-  const watched = useMemo(() => (platformKey ? platformKey.split(',') : null), [platformKey])
   // Keep service objects stable on parent renders. A quiet feed needs no one-second polling or repeated
   // conversion of every calling point; only an actual time boundary can change this projection.
   const projection = useMemo(() => {

@@ -46,6 +46,11 @@ departure displays select passenger departures from the full movement feed. Pass
 overrides, independently of passenger rows. An override replaces its platform's train details until explicitly removed or expired; other
 platforms retain their services. The server owns departure removal, including SMART/TD evidence and the Darwin actual-departure fallback.
 
+A board watching some platforms widens them as the service's own filter does, from the `subdivisions` of `GET /v1/platforms?crs=`: a platform
+used whole on some days and in parts on others, such as Birmingham New Street's 4, is the parts 4A and 4B. A board for 4A then also shows trains
+for the whole of 4, which stand at 4A too, but never those for 4B, and a board for 4 shows all three. A train moved from 4A to 4 stays on the 4A
+board and appears on the 4B one. The LED board does the same, rereading the list every hour.
+
 The Data Display board announces a platform alteration before it redraws. When a train moves between a platform the board watches and one it does
 not, the middle row flashes PLATFORM ALTERATION for six seconds, a second lit and a second dark, and the board then draws its new state with the
 next train scrolling up from the bottom, as it does on first load. No board shows a platform number against a service, so an alteration reaches a
