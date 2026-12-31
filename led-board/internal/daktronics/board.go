@@ -225,6 +225,7 @@ func New(cfg Config) *Board {
 	b := &Board{cfg: cfg, geo: newGeometry(cfg.Width, cfg.Height, cfg.RowPrefix)}
 	b.geo.reserveETD = cfg.ReserveETDColumn
 	b.info.speed = cfg.ScrollSpeed
+	b.info.loop = cfg.WorldlinePowered
 	return b
 }
 

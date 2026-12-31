@@ -99,7 +99,9 @@ be readable by everyone.
   information row beneath it, a separator, the 2nd and 3rd trains taking turns on one row, and a large
   HH:MM:SS clock.
 
-`worldline` applies to the Daktronics board only.
+`worldline` applies to the Daktronics board only. It shows destinations in capitals and puts the calling points and
+service information in one message. The message scrolls in from the right and repeats without a pause: its next copy
+follows after a gap of ten spaces, before the row has cleared.
 
 On the Daktronics board, a later train is shown on the lower row only if its whole destination fits on one line, as
 on the real board. A long destination or a dividing train's combined destinations that don't fit leave that train
