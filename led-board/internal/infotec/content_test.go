@@ -31,3 +31,14 @@ func TestCallingPointPagesForATrainThatDividesTwiceFromTheRear(t *testing.T) {
 		t.Fatalf("pages = %q, want %q", got, want)
 	}
 }
+
+func TestServiceInfoEndsReasonsWithAFullStop(t *testing.T) {
+	s := &model.Service{TOC: "Southern", Cancelled: true, CancelReason: "This is due to a fault on this train"}
+	if got, want := serviceInfo(s), "A Southern service. This is due to a fault on this train."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	s.TerminatesHere, s.Origins = true, []model.Location{{Name: "Brighton"}}
+	if got, want := serviceInfo(s), "Southern service. This is the service from Brighton. This is due to a fault on this train."; got != want {
+		t.Errorf("terminating: got %q, want %q", got, want)
+	}
+}

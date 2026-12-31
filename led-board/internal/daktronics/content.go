@@ -178,7 +178,7 @@ func (b *Board) infoPages(s *model.Service) []page {
 // busInfo is the real board's message for a replacement bus, which names neither the operator nor the coaches.
 func busInfo(s *model.Service) []page {
 	var pages []page
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		pages = append(pages, page{text: reason})
 	}
 	calls := make([]string, len(s.CallPoints))
@@ -202,7 +202,7 @@ func (b *Board) arrivalInfo(s *model.Service) string {
 	if len(s.Origins) > 0 && s.Origins[0].Departs != nil {
 		text = "This is the " + s.Origins[0].Departs.In(b.cfg.Zone).Format("15:04") + " from " + board.CombineNames(s.Origins) + "."
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		text += " " + reason
 	}
 	return text
@@ -215,7 +215,7 @@ func serviceInfo(s *model.Service) string {
 	if s.Length > 0 {
 		parts = append(parts, "Formed of "+strconv.Itoa(s.Length)+" coaches.")
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
@@ -234,7 +234,7 @@ func worldlineInfo(s *model.Service) string {
 	default:
 		parts = append(parts, "A "+s.TOC+" service.")
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
@@ -262,16 +262,6 @@ func worldlineCallingPages(s *model.Service) []callingPage {
 		}
 	}
 	return kept
-}
-
-func reasonText(s *model.Service) string {
-	switch {
-	case s.Cancelled:
-		return s.CancelReason
-	case s.Delayed():
-		return s.DelayReason
-	}
-	return ""
 }
 
 type callingPage struct {

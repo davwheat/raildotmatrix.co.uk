@@ -261,7 +261,7 @@ func TestReplacementBus(t *testing.T) {
 	v = fixtures.Steps("delayed")[0]
 	v.Services[0].Bus = true
 	c = b.derive(v)
-	want = append([]page{{text: "This is due to a speed restriction over defective track"}}, want...)
+	want = append([]page{{text: "This is due to a speed restriction over defective track."}}, want...)
 	if len(c.pages) != len(want) || c.pages[0] != want[0] || c.pages[1] != want[1] {
 		t.Fatalf("pages = %+v, want %+v", c.pages, want)
 	}
@@ -464,5 +464,29 @@ func TestWorldlineSplitKeepsTheNamedPortionsWhenCoachesAreLeftBehind(t *testing.
 	text := newTestBoard(t, true).derive(view).pages[0].text
 	if !strings.Contains(text, "Horsham.") || !strings.Contains(text, "Littlehampton.") || strings.Contains(text, "Front") {
 		t.Fatalf("info = %q, want the portions for Horsham and Littlehampton only", text)
+	}
+}
+
+func TestReasonsEndWithAFullStop(t *testing.T) {
+	const reason = "This is due to a fault on this train"
+	for _, tt := range []struct {
+		name      string
+		worldline bool
+		change    func(*model.Service)
+	}{
+		{"a train", false, func(*model.Service) {}},
+		{"a replacement bus", false, func(s *model.Service) { s.Bus = true }},
+		{"a terminating train", false, func(s *model.Service) { s.TerminatesHere = true }},
+		{"the Worldline variant", true, func(*model.Service) {}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := fixtures.Steps("single-departure")[0]
+			s := &view.Services[0]
+			s.Cancelled, s.CancelReason = true, reason
+			tt.change(s)
+			if got := newTestBoard(t, tt.worldline).derive(view).pages[0].text; !strings.HasSuffix(got, reason+".") {
+				t.Fatalf("info = %q, want it to end with the reason and a full stop", got)
+			}
+		})
 	}
 }

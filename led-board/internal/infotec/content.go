@@ -163,11 +163,8 @@ func serviceInfo(s *model.Service) string {
 		}
 		parts = append(parts, text+".")
 	}
-	switch {
-	case s.Cancelled && s.CancelReason != "":
-		parts = append(parts, s.CancelReason)
-	case !s.Cancelled && s.Delayed() && s.DelayReason != "":
-		parts = append(parts, s.DelayReason)
+	if reason := board.DisruptionReason(s); reason != "" {
+		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
 }
