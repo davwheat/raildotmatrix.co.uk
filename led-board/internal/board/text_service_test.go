@@ -35,3 +35,26 @@ func TestDisruptionReasonIsASentence(t *testing.T) {
 		t.Errorf("on time: got %q, want nothing", got)
 	}
 }
+
+func TestOperatorService(t *testing.T) {
+	for _, tt := range []struct{ toc, want string }{
+		{"Southern", "A Southern service"},
+		{"Elizabeth line", "An Elizabeth line service"},
+		{"Elizabeth Line", "An Elizabeth Line service"},
+		{"Avanti West Coast", "An Avanti West Coast service"},
+		{"East Midlands Railway", "An East Midlands Railway service"},
+		{"East Midlands Trains", "An East Midlands Trains service"},
+		{"Arriva Trains Wales", "An Arriva Trains Wales service"},
+		{"Island Line", "An Island Line service"},
+		{"One", "A One service"},
+		{"Eurostar", "A Eurostar service"},
+		{"c2c", "A c2c service"},
+		{" Island Line ", "An Island Line service"},
+		{"", "A service"},
+		{" ", "A service"},
+	} {
+		if got := OperatorService(tt.toc); got != tt.want {
+			t.Errorf("OperatorService(%q) = %q, want %q", tt.toc, got, tt.want)
+		}
+	}
+}

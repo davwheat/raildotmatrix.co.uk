@@ -22,3 +22,25 @@ func DisruptionReason(s *model.Service) string {
 	}
 	return reason + "."
 }
+
+// OperatorService opens a sentence about an operator's train: "A Southern service", or "A service" when nothing
+// names the operator.
+func OperatorService(toc string) string {
+	toc = strings.TrimSpace(toc)
+	if toc == "" {
+		return "A service"
+	}
+	return article(toc) + " " + toc + " service"
+}
+
+func article(name string) string {
+	first, _, _ := strings.Cut(strings.ToLower(name), " ")
+	// These open with a consonant sound: "wun" and "yoo".
+	if first == "one" || first == "eurostar" {
+		return "A"
+	}
+	if strings.ContainsAny(first[:1], "aeiou") {
+		return "An"
+	}
+	return "A"
+}

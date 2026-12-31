@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/board"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/fixtures"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/frame"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/model"
@@ -488,5 +489,28 @@ func TestReasonsEndWithAFullStop(t *testing.T) {
 				t.Fatalf("info = %q, want it to end with the reason and a full stop", got)
 			}
 		})
+	}
+}
+
+func TestWorldlineInfoNamesTheOperatorWithTheRightArticle(t *testing.T) {
+	for _, tt := range []struct {
+		toc    string
+		length int
+		want   string
+	}{
+		{"Elizabeth line", 9, "An Elizabeth line service which has 9 coaches."},
+		{"Elizabeth line", 0, "An Elizabeth line service."},
+		{"Southern", 8, "A Southern service which has 8 coaches."},
+		{"", 8, "A service which has 8 coaches."},
+	} {
+		s := &model.Service{TOC: tt.toc, Length: tt.length, TerminatesHere: true, Origins: []model.Location{{Name: "Brighton"}}}
+		if got, want := worldlineInfo(s), board.OperatorService(tt.toc)+". This is the service from Brighton."; got != want {
+			t.Errorf("terminating: got %q, want %q", got, want)
+		}
+		s = &fixtures.Steps("single-departure")[0].Services[0]
+		s.TOC, s.Length = tt.toc, tt.length
+		if got := worldlineInfo(s); !strings.HasSuffix(got, ". "+tt.want) {
+			t.Errorf("got %q, want it to end with %q", got, tt.want)
+		}
 	}
 }

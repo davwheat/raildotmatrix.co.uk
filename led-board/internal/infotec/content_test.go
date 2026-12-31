@@ -42,3 +42,21 @@ func TestServiceInfoEndsReasonsWithAFullStop(t *testing.T) {
 		t.Errorf("terminating: got %q, want %q", got, want)
 	}
 }
+
+func TestServiceInfoNamesTheOperatorWithTheRightArticle(t *testing.T) {
+	for _, tt := range []struct{ toc, want, terminating string }{
+		{"Elizabeth line", "An Elizabeth line service formed of 9 coaches.", "Elizabeth line service. This is the service from Brighton."},
+		{"One", "A One service formed of 9 coaches.", "One service. This is the service from Brighton."},
+		{"", "A service formed of 9 coaches.", "This is the service from Brighton."},
+	} {
+		now := time.Now()
+		s := &model.Service{TOC: tt.toc, Length: 9, Scheduled: now, Estimated: &now, Origins: []model.Location{{Name: "Brighton"}}}
+		if got := serviceInfo(s); got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
+		}
+		s.TerminatesHere = true
+		if got := serviceInfo(s); got != tt.terminating {
+			t.Errorf("terminating: got %q, want %q", got, tt.terminating)
+		}
+	}
+}

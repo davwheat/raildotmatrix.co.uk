@@ -228,11 +228,11 @@ func worldlineInfo(s *model.Service) string {
 	}
 	switch {
 	case s.TerminatesHere:
-		parts = append(parts, "A "+s.TOC+" service.", "This is the service from "+board.CombineNames(s.Origins)+".")
+		parts = append(parts, board.OperatorService(s.TOC)+".", "This is the service from "+board.CombineNames(s.Origins)+".")
 	case s.Length > 0:
-		parts = append(parts, "A "+s.TOC+" service which has "+strconv.Itoa(s.Length)+" coaches.")
+		parts = append(parts, board.OperatorService(s.TOC)+" which has "+strconv.Itoa(s.Length)+" coaches.")
 	default:
-		parts = append(parts, "A "+s.TOC+" service.")
+		parts = append(parts, board.OperatorService(s.TOC)+".")
 	}
 	if reason := board.DisruptionReason(s); reason != "" {
 		parts = append(parts, reason)

@@ -151,13 +151,12 @@ func (b *Board) infoPages(s *model.Service) []page {
 func serviceInfo(s *model.Service) string {
 	var parts []string
 	if s.TerminatesHere {
-		parts = append(parts, s.TOC+" service. This is the service from "+board.CombineNames(s.Origins)+".")
-	} else {
-		text := article(s.TOC)
-		if s.TOC != "" {
-			text += " " + s.TOC
+		if toc := strings.TrimSpace(s.TOC); toc != "" {
+			parts = append(parts, toc+" service.")
 		}
-		text += " service"
+		parts = append(parts, "This is the service from "+board.CombineNames(s.Origins)+".")
+	} else {
+		text := board.OperatorService(s.TOC)
 		if s.Length > 0 {
 			text += " formed of " + strconv.Itoa(s.Length) + " coaches"
 		}
@@ -167,14 +166,6 @@ func serviceInfo(s *model.Service) string {
 		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
-}
-
-func article(toc string) string {
-	switch toc {
-	case "Avanti West Coast", "Elizabeth Line", "East Midlands Railway", "Island Line":
-		return "An"
-	}
-	return "A"
 }
 
 type callingPage struct {
