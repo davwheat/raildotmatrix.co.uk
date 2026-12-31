@@ -19,7 +19,7 @@ export const defaults = {
   smallScrollingText: false,
   ampersandCallingPoints: false,
   serviceCount: 3,
-  loadingBrightness: 50 as 50 | 75 | 100,
+  loadingBrightness: 100 as 50 | 75 | 100,
   formationCount: 'none' as 'none' | 'number' | 'coaches' | 'coaches-no-brackets' | 'carriages' | 'carriages-no-brackets',
   formationIcons: [...formationIconTypes] as FormationIcon[],
   clockStyle: 'normal' as 'normal' | 'small-seconds' | 'small',

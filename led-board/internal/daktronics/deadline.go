@@ -25,14 +25,17 @@ func (b *Board) nextStillTick(now, next time.Time, pixels bool) time.Time {
 			consider(b.swapStart.Add(swapInterval * time.Millisecond))
 		}
 	}
-	if len(b.content.pages) > 0 && b.info.phase != scrollHeld {
-		if b.info.phase == scrollDropping || b.info.phase == scrollMoving && !pixels {
+	if len(b.content.pages) > 0 {
+		moving := b.info.phase == scrollMoving || b.info.phase == scrollLooping
+		if b.info.phase == scrollDropping || moving && !pixels {
 			return time.Time{}
 		}
-		if b.info.phase == scrollMoving {
+		if moving {
 			consider(board.NextScrollPixel(now, b.info.start, b.info.speed))
 		}
-		consider(b.info.start.Add(time.Duration(b.info.duration()) * time.Millisecond))
+		if !b.info.endless() {
+			consider(b.info.start.Add(time.Duration(b.info.duration()) * time.Millisecond))
+		}
 	}
 	return next
 }

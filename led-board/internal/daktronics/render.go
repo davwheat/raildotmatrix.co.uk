@@ -221,6 +221,12 @@ func (b *Board) drawInfo(f *frame.Frame, sc *scrollScene, rowIndex int) {
 	g := &b.geo
 	c := g.band(rowIndex)
 	y := g.textY(rowIndex) + sc.dy
+	if sc.period > 0 {
+		for x := sc.x; x < g.w; x += sc.period {
+			b.infoText.Draw(f, font.Text, x, y, sc.text, b.cfg.Colour, c)
+		}
+		return
+	}
 	x := board.DrawText(f, font.Text, sc.x, y, sc.prefix, b.cfg.Colour, c)
 	if sc.prefixOnly {
 		return

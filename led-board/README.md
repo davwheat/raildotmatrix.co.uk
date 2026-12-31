@@ -3,6 +3,7 @@
 UK railway departure boards for a 256x64 HUB75 LED matrix (two chained 128x64 panels) driven by a Raspberry
 Pi, fed by the Darwin Browser live WebSocket stream. They're the Daktronics Data Display and Infotec boards of
 raildotmatrix.co.uk, whose website, in [`../website`](../website), runs this same code as WebAssembly.
+A small [SSD1322 OLED display](#use-an-ssd1322-oled-display) can take the place of the panels.
 
 It was developed on a Pi Zero 2 W, which has little CPU to spare, so the renderer redraws only when a dot changes, allocates nothing in the steady state, and
 hands each frame to the panel in a single call.
@@ -25,6 +26,7 @@ hands each frame to the panel in a single call.
 | `internal/font` | The Data Display and Infotec text and clock dot fonts. |
 | `internal/frame` | The RGB framebuffer and the `Display` interface every output implements. |
 | `internal/matrix` | `Display` for the LED matrix over `rpi-rgb-led-matrix`, plus a PNG display. |
+| `internal/ssd1322` | `Display` for a 256x64 SSD1322 OLED over SPI. |
 | `deploy` | systemd unit and example config file for the Pi. |
 
 The renderer never talks to hardware. Anything that implements `frame.Display` can show the board, so a
@@ -97,9 +99,12 @@ be readable by everyone.
   line that scrolls behind a prefix.
 - `infotec` is the Infotec landscape DMI, the board GTR stations use: the next train with a service
   information row beneath it, a separator, the 2nd and 3rd trains taking turns on one row, and a large
-  HH:MM:SS clock.
+  HH:MM:SS clock. When every information page fits its row, each page rolls up into the next. If any page has to
+  scroll, the pages take turns with a short gap between them instead.
 
-`worldline` applies to the Daktronics board only.
+`worldline` applies to the Daktronics board only. It shows destinations in capitals and puts the calling points and
+service information in one message. The message scrolls in from the right and repeats without a pause: its next copy
+follows after a gap of ten spaces, before the row has cleared.
 
 On the Daktronics board, a later train is shown on the lower row only if its whole destination fits on one line, as
 on the real board. A long destination or a dividing train's combined destinations that don't fit leave that train
@@ -111,6 +116,9 @@ Each destination on the Daktronics board can use whatever space the expected tim
 so a destination beside a time, "Arrived" or "Delayed" has more room than one beside "Cancelled". Set
 `reserve_etd_column = true` to keep every destination clear of the space that "Cancelled" needs, whether the row
 shows a time or a status. The website offers the same **Reserve space for "Cancelled"** setting. In both cases, an expected time or "Arrived" keeps a 5-dot gap to its right.
+
+A platform warning replaces the trains only when `platforms` lists its platform. With no platforms listed, the board
+shows trains for the whole station and no warnings, because a large station nearly always has a warning in force.
 
 When a platform warning ends on the Daktronics board, the pinwheel wipes it away before the trains return. If no
 trains follow it, "CUSTOMER INFORMATION SYSTEM" replaces the warning at once. Set `clear_down_warning_to_cis = true`
@@ -156,7 +164,8 @@ Disable it to put the main clock beneath the row. Both clocks use the correspond
 "Clock" and "Small Clock" faces in `internal/font/fonts/infotec-clock.yaff` and
 `internal/font/fonts/infotec-small-clock.yaff`; the compact service row beside the clock uses
 `infotec-10x4.yaff`. When a train formation is shown and the clock is beneath the lower service row, that
-row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`.
+row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`. The first row
+draws the letters of an ordinal, such as the "st" in `1st`, in `infotec-10x4.yaff` too.
 
 `clock_style` selects `normal`, `small-seconds`, or `small` (small everything). The small-seconds
 layout displays HH:MM followed by small seconds with a gap and no second colon. The compact service row
@@ -182,7 +191,10 @@ When details are available, all coaches share five-second pages: identifiers, lo
 skip that page, while loading and facilities remain visible. Set `coach_letter_tocs = []` to hide all coach letters.
 The Pi management UI exposes this list; `-coach-letter-tocs VT,GR` and `BOARD_COACH_LETTER_TOCS=VT,GR`
 override it. The browser uses the same defaults and accepts a `coachLetterTocs` array.
-Loading fills the interior from the floor upwards in proportion to the percentage at `loading_brightness` (50, 75 or 100 percent, default 50). The website offers the same Loading fill brightness setting.
+Loading shows a block that rises from the floor in proportion to the percentage, with a one-dot gap between the block
+and the coach's outline. Any load above 0 percent shows at least one row. `loading_brightness` sets the block's
+brightness: 50, 75 or 100 percent of the outline's, with a default of 100. The website offers the same **Loading fill
+brightness** setting.
 Unknown loads remain hollow. Facility pages use the "Small formation contents" font: `§` for accessibility,
 `#` for cycles, `±` for toilets, `€` for food and `1st` for first class (including mixed-class coaches). Standard class is implicit.
 Coaches with fewer facilities hold their highest-priority facility for the spare slots (accessibility,
@@ -212,12 +224,17 @@ and update (an empty list clears it). Notices are not currently rendered by the 
 `scroll_speed` sets how fast text scrolls, in dots per second. The defaults are 48 for Daktronics (the web
 board's 550 px/s) and 60 for Infotec (the web's 77 dots/s reads too fast on the panel).
 
-`small_scrolling_text = true` uses the "Infotec 10x4" font for calling points and service
+`small_scrolling_text = true` uses the "Infotec 10x5" font for calling points and service
 information, including their prefixes and pages that fit without scrolling. It defaults to `false`.
 The website and Pi management UI offer a Use smaller scrolling text toggle. The command-line flag is
 `-small-scrolling-text`, the environment variable is `BOARD_SMALL_SCROLLING_TEXT=true`, and the browser
-API and shared URLs use `smallScrollingText`. The smaller font redistributes space around the information
-row, formation and separator; widths, clipping and scroll duration follow the selected font.
+API and shared URLs use `smallScrollingText`. The compact service row beside the clock keeps the narrower
+"Infotec 10x4" font. Widths, clipping and scroll duration follow the selected font.
+
+When a formation or platform box is shown, the selected font also sets the gaps between the rows. The regular
+font has equal gaps around the information row and formation: four blank dots each on a 256x64 panel with the
+clock beside the lower row, or one with the clock below. The smaller font has two-dot gaps with the clock beside,
+which leaves the spare space above the separator, or one-dot gaps with the clock below.
 
 `ampersand_calling_points = true` joins the last two Infotec calling points with "&" in place of "and", such as
 "Gatwick Airport (19:56) & Horsham (20:05).". It defaults to `false`. The website and Pi management UI offer a
@@ -246,6 +263,116 @@ service with the new binary, and the board's log is in the journal:
 journalctl -u departure-board -f
 systemctl restart departure-board
 ```
+
+## Use an SSD1322 OLED display
+
+The board can run on a 256x64 greyscale OLED module with an SSD1322 controller, in place of the LED panels. The
+layouts are the same, in the module's own colour and 16 shades.
+
+This output follows the controller's datasheet but hasn't been tested on a real module.
+
+You need a 64-bit Raspberry Pi, such as a Pi 3B, with a 64-bit OS. The board doesn't run on a 32-bit OS. The
+[DietPi image](docs/build.md#dietpi-sd-card-image) for the Pi 3 is 64-bit.
+
+### Set the module to 4-wire SPI
+
+Many modules support several interfaces, and choose one with solder jumpers or resistors marked `BS0` and `BS1`. For
+4-wire SPI, connect both to ground. The module's documentation or the back of its circuit board shows which resistors
+to move. The board doesn't support the 3-wire SPI and parallel settings.
+
+### Connect the module
+
+Turn off the Pi before you connect anything. The table shows the default pins. Names differ between modules, so check
+yours against its documentation.
+
+| Module | Raspberry Pi | Header pin |
+|---|---|---|
+| `GND` | Ground | 20 |
+| `VCC` or `VDD` | 3.3 V | 17 |
+| `SCLK`, `SCL`, `CLK` or `D0` | GPIO 11 (SPI0 SCLK) | 23 |
+| `SDIN`, `SDA`, `MOSI` or `D1` | GPIO 10 (SPI0 MOSI) | 19 |
+| `CS` | GPIO 8 (SPI0 CE0) | 24 |
+| `D/C` or `DC` | GPIO 24 | 18 |
+| `RES` or `RST` | GPIO 25 | 22 |
+
+- The Pi's signals are 3.3 V. Use a module that accepts 3.3 V logic, and never connect a 5 V signal to a GPIO pin.
+- Use the supply voltage in the module's documentation. Connect 5 V only if the documentation says that the module
+  accepts it.
+- If a bare module has pins for `D2` to `D7`, `E/RD` and `R/W`, follow its documentation for 4-wire SPI. The
+  controller's datasheet leaves `D2` unconnected and connects the others to ground.
+- Keep the wires short. Long wires can corrupt the picture at the default clock.
+
+### Turn on SPI
+
+Add this line to `/boot/firmware/config.txt`, replacing any line that sets `dtparam=spi=off`, and then restart the Pi:
+
+```ini
+dtparam=spi=on
+```
+
+If you use the DietPi image, `config.txt` is at the root of the SD card. The image leaves SPI off, because the SPI pins
+are the ones that LED panels use on a `regular` adapter. For the same reason, don't connect an OLED and LED panels to
+one Pi.
+
+To check that SPI is on, look for `/dev/spidev0.0`:
+
+```sh
+ls /dev/spidev*
+```
+
+### Configure the board
+
+Set `display` in the config file, or choose **SSD1322 OLED** under **Advanced settings & diagnostics** in the
+management UI:
+
+```toml
+crs = "BTN"
+display = "ssd1322"
+
+[led]
+brightness = 60
+```
+
+With the DietPi image, edit `departure-board.toml` on the SD card before you start the Pi for the first time. If you
+set `crs` too, the board skips the setup steps for LED panels.
+
+These settings go in the `[oled]` table. As flags, they start with `-oled-`, such as `-oled-dc-pin`.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `spi_device` | `"/dev/spidev0.0"` | The SPI device. `/dev/spidev0.1` uses chip select CE1 (GPIO 7) instead of CE0. |
+| `spi_clock_mhz` | `10` | The SPI clock, from 1 to 10. The controller's limit is 10 MHz. |
+| `dc_pin` | `24` | The GPIO number of the D/C line. |
+| `reset_pin` | `25` | The GPIO number of the reset line. |
+| `rotate` | `false` | Turns the picture by 180 degrees. |
+| `mirror` | `false` | Reverses the picture from left to right. |
+| `column_offset` | `28` | The left edge of the picture in the controller's memory, in steps of 4 pixels, from 0 to 56. |
+
+`led.brightness` sets the OLED's contrast, and a change to it applies straight away. `led.no_drop_privs` also applies.
+The other `[led]` settings have no effect.
+
+If the picture isn't right, change one setting at a time:
+
+- **Upside down:** set `rotate = true`.
+- **Text reads backwards:** set `mirror = true`.
+- **Shifted sideways, or a blank strip at one edge:** change `column_offset`. Some 2.7-inch modules sold as ZJY need
+  `column_offset = 24` and `mirror = true`.
+- **Stray dots or shifted rows:** reduce `spi_clock_mhz`, and shorten the wires.
+- **Nothing at all:** check the interface jumpers, then `dc_pin`, `reset_pin` and the wiring. The board can't detect
+  the module, so the log doesn't report one that's missing.
+
+### Speed
+
+A full frame is 8,192 bytes, which takes 6.6 ms at 10 MHz, so the bus can carry about 150 full frames each second. The
+board sends only the rows that changed. A line of scrolling text is about 770 bytes on the Daktronics board and 1,150
+bytes on the Infotec board, or less than 1 ms. That leaves room for the default scroll speeds of 48 and 60 dots per
+second, even at a clock of 4 MHz.
+
+### Avoid burn-in
+
+OLED pixels fade with use, so parts of the picture that rarely change, such as the clock's colons and the platform box,
+can leave a permanent mark. To slow this down, use a low `brightness`, and turn off the board when nobody is looking at
+it.
 
 ## Development
 

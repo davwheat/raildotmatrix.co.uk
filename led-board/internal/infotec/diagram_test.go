@@ -314,7 +314,7 @@ func TestPlatformBoxServiceColumnsAlign(t *testing.T) {
 						t.Fatalf("platform %s: %s service column %v starts at %d, first service at %d", platform, ordinal, column, second, first)
 					}
 				}
-				prefix := g.lowerPrefixFace()
+				prefix := g.lowerPrefixFaces().number
 				want := frame.New(g.boxW, prefix.Height)
 				prefix.Draw(want, (g.boxW-prefix.Width(ordinal))/2, 0, ordinal, board.White)
 				for y := range want.H {
@@ -348,7 +348,7 @@ func TestPlatformBoxAlignmentCanBeDisabled(t *testing.T) {
 						want.Set(x, y, frame.Black)
 					}
 				}
-				b.drawRow(want, &r, &legacy, g.lowerPrefixFace(), g.lowerFace(), g.secondY, g.secondBand(), board.White)
+				b.drawRow(want, &r, &legacy, g.lowerPrefixFaces(), g.lowerFace(), g.secondY, g.secondBand(), board.White)
 				for y := range g.h {
 					for x := range g.w {
 						if got.At(x, y) != want.At(x, y) {

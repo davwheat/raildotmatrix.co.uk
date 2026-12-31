@@ -18,7 +18,7 @@ board = "daktronics"
 # Text colour: "amber" or "white".
 colour = "amber"
 
-# Platforms to show; empty shows the whole station.
+# Platforms to show; empty shows the whole station, without platform warnings.
 platforms = []
 show_unconfirmed_platforms = false
 
@@ -34,7 +34,7 @@ service_count = 3
 # Clock: normal, small-seconds (HH:MM ss), or small.
 clock_style = "normal"
 # Coach loading fill brightness: 50, 75 or 100 percent.
-loading_brightness = 50
+loading_brightness = 100
 # Count beside the formation: none, number, coaches, coaches-no-brackets, carriages or carriages-no-brackets.
 # Wording falls back to a bracketed number if needed.
 formation_count = "none"
@@ -80,9 +80,13 @@ small_scrolling_text = false
 # Infotec only: join the last two calling points with "&" in place of "and".
 ampersand_calling_points = false
 
+# Where to show the board: "matrix" for LED panels, or "ssd1322" for a 256x64 SSD1322 OLED on SPI.
+display = "matrix"
+
 url = "wss://darwinbrowser.com"
 verbose = false
 
+# The [led] table is for LED panels. With an OLED, only brightness and no_drop_privs apply.
 [led]
 # Brightness in percent. A change here applies straight away, without a restart.
 brightness = 60
@@ -101,3 +105,19 @@ chain = 2
 rgb_sequence = "RGB"
 gpio_mapping = "regular"
 slowdown_gpio = 2
+
+# For display = "ssd1322" only. Turn on SPI first, with dtparam=spi=on in config.txt. SPI uses the same pins as LED
+# panels, so connect only one of them. The README has the wiring.
+[oled]
+spi_device = "/dev/spidev0.0"
+# From 1 to 10 MHz. Reduce it if the picture has stray dots or shifted rows.
+spi_clock_mhz = 10
+# GPIO numbers, not positions on the header.
+dc_pin = 24
+reset_pin = 25
+# Turn the picture by 180 degrees.
+rotate = false
+# Reverse the picture if text reads backwards.
+mirror = false
+# Change this if the picture is shifted sideways, in steps of 4 pixels. Some modules need 24.
+column_offset = 28

@@ -44,7 +44,8 @@ on stale trains indefinitely. The digest covers the epoch, revision, held moveme
 All three station display styles use server ordering, including Darwin TrainOrder. Movement IDs preserve separate visits by the same RID. These
 departure displays select passenger departures from the full movement feed. Passing/non-public TD warnings are displayed using platform
 overrides, independently of passenger rows. An override replaces its platform's train details until explicitly removed or expired; other
-platforms retain their services. The server owns departure removal, including SMART/TD evidence and the Darwin actual-departure fallback.
+platforms retain their services. A board with no platform selected shows no warnings and keeps every platform's trains, because a large station
+nearly always has a warning in force. The server owns departure removal, including SMART/TD evidence and the Darwin actual-departure fallback.
 
 A board watching some platforms widens them as the service's own filter does, from the `subdivisions` of `GET /v1/platforms?crs=`: a platform
 used whole on some days and in parts on others, such as Birmingham New Street's 4, is the parts 4A and 4B. A board for 4A then also shows trains
@@ -95,10 +96,14 @@ go on to divide, or to link to another service: the board follows both, and list
 Each part of a dividing train is labelled with the end of the train it's at. The feed gives a portion's `position` as the train arrives at the
 division, or else Darwin's `detach_front` does, and the board swaps the ends for each reversal (activity `RM`) that the train makes on the way
 there. The train's own part is the front unless a portion is known to be there. Where nothing says, the board assumes that each portion is behind
-the ones before it, as the real boards do.
+the ones before it, as the real boards do. When several portions leave from the rear, the first to leave is the rear part and the later ones are
+middle parts. The front works in the same way. The board lists the parts, and names their destinations, from the front of the train to the rear.
 
 A train can also leave coaches behind while it runs on as the same service. The feed reports those on the call's `formation_change`, and the
-board lists them as a part of the train that calls no further than that station.
+board lists them as a part of the train that calls no further than that station. The board also subtracts those coaches from the train's length,
+to check Darwin's coach count at the last call. The count of coaches left behind comes from the unit allocations. If the two disagree, the board
+says which end of the train that part is at, but gives no number of coaches. It doesn't check a train if a count is missing, or if coaches or
+another service join, divide off or link on the way.
 
 A train that is cut short is shown to the last station that it still calls at. At that station it's an arrival that terminates there.
 

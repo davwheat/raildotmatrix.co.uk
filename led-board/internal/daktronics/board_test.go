@@ -1,10 +1,12 @@
 package daktronics
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/board"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/fixtures"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/frame"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/model"
@@ -260,7 +262,7 @@ func TestReplacementBus(t *testing.T) {
 	v = fixtures.Steps("delayed")[0]
 	v.Services[0].Bus = true
 	c = b.derive(v)
-	want = append([]page{{text: "This is due to a speed restriction over defective track"}}, want...)
+	want = append([]page{{text: "This is due to a speed restriction over defective track."}}, want...)
 	if len(c.pages) != len(want) || c.pages[0] != want[0] || c.pages[1] != want[1] {
 		t.Fatalf("pages = %+v, want %+v", c.pages, want)
 	}
@@ -398,5 +400,131 @@ func TestWorldlineSplitNamesTwoDestinations(t *testing.T) {
 	}
 	if len(c.pages) != 1 || strings.Contains(c.pages[0].text, "Bognor") || !strings.Contains(c.pages[0].text, "Littlehampton") {
 		t.Errorf("info = %+v, want the first two portions' calling points only", c.pages)
+	}
+}
+
+// The train leaves its rear coaches at Gatwick Airport for Bognor Regis, and then the rear of what's left at
+// Horsham for Littlehampton.
+func dividingTwiceFromTheRear() model.View {
+	view := fixtures.Steps("three-way-split")[0]
+	s := &view.Services[0]
+	gatwick, horsham := &s.CallPoints[0], &s.CallPoints[1]
+	littlehampton, bognor := horsham.Divides[0], horsham.Divides[1]
+	littlehampton.Position, bognor.Position = "rear", "rear"
+	gatwick.Divides, horsham.Divides = []model.Portion{bognor}, []model.Portion{littlehampton}
+	horsham.Length = 3
+	return view
+}
+
+func TestInfoPagesForATrainThatDividesTwiceFromTheRear(t *testing.T) {
+	pages := newTestBoard(t, false).derive(dividingTwiceFromTheRear()).pages
+	want := []page{
+		{prefix: "Front 3 coaches calling at:", text: " Gatwick Airport, HORSHAM."},
+		{prefix: "Middle 4 coaches calling at:", text: " Gatwick Airport, Horsham, LITTLEHAMPTON."},
+		{prefix: "Rear 2 coaches calling at:", text: " Gatwick Airport, Horsham, BOGNOR REGIS."},
+	}
+	if len(pages) != 4 || !slices.Equal(pages[1:], want) {
+		t.Fatalf("pages = %+v, want the last three to be %+v", pages, want)
+	}
+}
+
+func TestWorldlineSplitDescribesTheDestinationsThatItNames(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		destinations  []string
+		line1, line2  string
+		shown, hidden string
+	}{
+		{"the middle portion is named", []string{"Horsham", "Littlehampton", "Bognor Regis"}, "HORSHAM", "LITTLEHAMPTON", "Middle 4 coaches", "Rear"},
+		{"the rear portion is named", []string{"Horsham", "Bognor Regis", "Littlehampton"}, "HORSHAM", "BOGNOR REGIS", "Rear 2 coaches", "Middle"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := dividingTwiceFromTheRear()
+			s := &view.Services[0]
+			s.Destinations = nil
+			for _, name := range tt.destinations {
+				s.Destinations = append(s.Destinations, model.Location{Name: name})
+			}
+			c := newTestBoard(t, true).derive(view)
+			if c.rows[0].line1 != tt.line1 || c.rows[0].line2 != tt.line2 {
+				t.Errorf("destination = %q / %q, want %q / %q", c.rows[0].line1, c.rows[0].line2, tt.line1, tt.line2)
+			}
+			text := c.pages[0].text
+			if !strings.Contains(text, "Front 3 coaches") || !strings.Contains(text, tt.shown) || strings.Contains(text, tt.hidden) {
+				t.Errorf("info = %q, want the front portion and %s only", text, tt.shown)
+			}
+		})
+	}
+}
+
+func TestWorldlineSplitAlwaysNamesWhereTheTrainItselfGoes(t *testing.T) {
+	view := dividingTwiceFromTheRear()
+	s := &view.Services[0]
+	s.CallPoints[0].Divides[0].Position, s.CallPoints[1].Divides[0].Position = "front", "front"
+	s.Destinations = []model.Location{{Name: "Bognor Regis"}, {Name: "Littlehampton"}, {Name: "Horsham"}}
+	c := newTestBoard(t, true).derive(view)
+	if first := c.rows[0]; first.line1 != "BOGNOR REGIS" || first.line2 != "HORSHAM" {
+		t.Errorf("destination = %q / %q, want BOGNOR REGIS / HORSHAM", first.line1, first.line2)
+	}
+	if text := c.pages[0].text; !strings.Contains(text, "Front 2 coaches") || !strings.Contains(text, "Rear 3 coaches") || strings.Contains(text, "Middle") {
+		t.Errorf("info = %q, want the front and rear portions only", text)
+	}
+}
+
+// Coaches that go no further have no destination, so they can't displace a portion whose destination is named.
+func TestWorldlineSplitKeepsTheNamedPortionsWhenCoachesAreLeftBehind(t *testing.T) {
+	view := fixtures.Steps("dividing-service")[0]
+	s := &view.Services[0]
+	s.CallPoints[0].Divides = []model.Portion{{Length: 2, Position: "front"}}
+	text := newTestBoard(t, true).derive(view).pages[0].text
+	if !strings.Contains(text, "Horsham.") || !strings.Contains(text, "Littlehampton.") || strings.Contains(text, "Front") {
+		t.Fatalf("info = %q, want the portions for Horsham and Littlehampton only", text)
+	}
+}
+
+func TestReasonsEndWithAFullStop(t *testing.T) {
+	const reason = "This is due to a fault on this train"
+	for _, tt := range []struct {
+		name      string
+		worldline bool
+		change    func(*model.Service)
+	}{
+		{"a train", false, func(*model.Service) {}},
+		{"a replacement bus", false, func(s *model.Service) { s.Bus = true }},
+		{"a terminating train", false, func(s *model.Service) { s.TerminatesHere = true }},
+		{"the Worldline variant", true, func(*model.Service) {}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := fixtures.Steps("single-departure")[0]
+			s := &view.Services[0]
+			s.Cancelled, s.CancelReason = true, reason
+			tt.change(s)
+			if got := newTestBoard(t, tt.worldline).derive(view).pages[0].text; !strings.HasSuffix(got, reason+".") {
+				t.Fatalf("info = %q, want it to end with the reason and a full stop", got)
+			}
+		})
+	}
+}
+
+func TestWorldlineInfoNamesTheOperatorWithTheRightArticle(t *testing.T) {
+	for _, tt := range []struct {
+		toc    string
+		length int
+		want   string
+	}{
+		{"Elizabeth line", 9, "An Elizabeth line service which has 9 coaches."},
+		{"Elizabeth line", 0, "An Elizabeth line service."},
+		{"Southern", 8, "A Southern service which has 8 coaches."},
+		{"", 8, "A service which has 8 coaches."},
+	} {
+		s := &model.Service{TOC: tt.toc, Length: tt.length, TerminatesHere: true, Origins: []model.Location{{Name: "Brighton"}}}
+		if got, want := worldlineInfo(s), board.OperatorService(tt.toc)+". This is the service from Brighton."; got != want {
+			t.Errorf("terminating: got %q, want %q", got, want)
+		}
+		s = &fixtures.Steps("single-departure")[0].Services[0]
+		s.TOC, s.Length = tt.toc, tt.length
+		if got := worldlineInfo(s); !strings.HasSuffix(got, ". "+tt.want) {
+			t.Errorf("got %q, want it to end with %q", got, tt.want)
+		}
 	}
 }

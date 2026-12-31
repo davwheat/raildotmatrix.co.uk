@@ -22,7 +22,7 @@ func describeConfig(fs *flag.FlagSet) []configschema.Field {
 		"clock_style":        {"normal", "small-seconds", "small"},
 		"ordinal_format":     {"suffix", "dot"},
 		"row_prefix":         {"ordinals", "platforms"},
-		"display":            {"matrix", "window", "png"},
+		"display":            displays,
 		"fixture":            append([]string{""}, fixtures.Names...),
 		"led.rgb_sequence":   matrix.Sequences,
 		"led.gpio_mapping":   matrix.HardwareMappings,
@@ -90,11 +90,17 @@ func validateConfig(c config) error {
 		return fmt.Errorf("feed URL must start with ws:// or wss:// and include a host")
 	}
 	o := c.LED
+	if o.Brightness < 1 || o.Brightness > 100 {
+		return fmt.Errorf("brightness must be 1–100")
+	}
+	if c.Display == "ssd1322" {
+		return c.OLED.Validate()
+	}
 	if o.Rows < 8 || o.Rows > 64 || o.Rows%2 != 0 || o.Cols < 16 || o.Cols > 1024 || o.Chain < 1 || o.Chain > 64 || o.Parallel < 1 || o.Parallel > 3 || o.Cols*o.Chain > 4096 {
 		return fmt.Errorf("invalid panel geometry: even rows 8–64, columns 16–1024, chains 1–64, parallel 1–3, total width at most 4096")
 	}
-	if o.Brightness < 1 || o.Brightness > 100 || o.PWMBits < 0 || o.PWMBits > 11 || o.LimitRefreshRateHz < 0 || o.LimitRefreshRateHz > 1000 {
-		return fmt.Errorf("brightness must be 1–100, PWM bits 0–11, and refresh limit 0–1000")
+	if o.PWMBits < 0 || o.PWMBits > 11 || o.LimitRefreshRateHz < 0 || o.LimitRefreshRateHz > 1000 {
+		return fmt.Errorf("PWM bits must be 0–11, and refresh limit 0–1000")
 	}
 	if (o.PWMLSBNanoseconds != 0 && (o.PWMLSBNanoseconds < 50 || o.PWMLSBNanoseconds > 3000)) || o.PWMDitherBits < 0 || o.PWMDitherBits > 2 || o.RowAddrType < 0 || o.RowAddrType > 5 || o.ScanMode < 0 || o.ScanMode > 1 || o.GPIOSlowdown < 0 || o.GPIOSlowdown > 4 || o.Multiplexing < 0 {
 		return fmt.Errorf("invalid advanced panel timing or addressing settings")

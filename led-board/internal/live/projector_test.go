@@ -63,6 +63,7 @@ func TestProjectorMatchesPureProjectionAndRetainsOldViews(t *testing.T) {
 				order[0], order[3] = order[3], order[0]
 				state = Reduce(state, &Update{Epoch: state.Epoch, PreviousRevision: state.Revision, Revision: state.Revision + 1, Ordering: order})
 			case 5:
+				opts.Platforms = []string{"2"}
 				state = Reduce(state, &Update{Epoch: state.Epoch, PreviousRevision: state.Revision, Revision: state.Revision + 1, Ordering: state.Ordering, OverrideUpserts: []PlatformOverride{{ID: "warning", Kind: StandClear, Platform: "2", ActivatesAt: now, ExpiresAt: now.Add(time.Second)}}})
 			case 7:
 				opts.LegacyTOCNames = true
@@ -147,7 +148,7 @@ func TestProjectorSignalsArrivalAndClockRollback(t *testing.T) {
 func TestSuppressedPublicationStillArmsFutureWarning(t *testing.T) {
 	state, _ := projectionFixture(t)
 	var views []model.View
-	b := &board{state: state, opts: Options{MaxServices: 3}, boundary: time.NewTimer(time.Hour), log: slog.New(slog.DiscardHandler), emit: func(v model.View) { views = append(views, v) }}
+	b := &board{state: state, opts: Options{MaxServices: 3, Platforms: []string{"2"}}, boundary: time.NewTimer(time.Hour), log: slog.New(slog.DiscardHandler), emit: func(v model.View) { views = append(views, v) }}
 	defer b.boundary.Stop()
 	b.publish(nil)
 	now := time.Now()

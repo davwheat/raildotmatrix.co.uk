@@ -155,6 +155,47 @@ func TestPortionThatNoLongerRunsIsNoDestination(t *testing.T) {
 	}
 }
 
+func TestDestinationsRunFromTheFrontOfTheTrainToTheRear(t *testing.T) {
+	const own, branch, second = "Destination from feed", "Branch terminus", "Second terminus"
+	divideAgain := func(movement *Movement, position string) {
+		again := movement.Portions[0]
+		again.RID, again.Position = "SECOND", ptr(position)
+		again.Calls = []Call{again.Calls[0], namedCall("s1", "SECOND", "SEC", second)}
+		movement.Portions = append(movement.Portions, again)
+		movement.Destinations = append(movement.Destinations, Endpoint{Location: again.Calls[1].Location, AssocRID: ptr("SECOND"), AssocCat: ptr("VV")})
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(movement *Movement, portion *Portion)
+		want   []string
+	}{
+		{"an unknown end", func(*Movement, *Portion) {}, []string{own, branch}},
+		{"a portion at the rear", func(_ *Movement, portion *Portion) { portion.Position = ptr("rear") }, []string{own, branch}},
+		{"a portion at the front", func(_ *Movement, portion *Portion) { portion.Position = ptr("front") }, []string{branch, own}},
+		{"a portion at both ends", func(movement *Movement, portion *Portion) {
+			portion.Position = ptr("rear")
+			divideAgain(movement, "front")
+		}, []string{second, own, branch}},
+		{"a false destination", func(movement *Movement, portion *Portion) {
+			portion.Position = ptr("front")
+			movement.FalseDestination = &Location{TPL: "FALSE", CRS: ptr("FLS"), Name: ptr("Elsewhere")}
+		}, []string{branch, "Elsewhere"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			snapshot, movement, portion := dividingFixture(t)
+			tt.change(movement, portion)
+			service := Display(Reduce(nil, snapshot), Options{}, snapshot.Window.From).Services[0]
+			got := make([]string, len(service.Destinations))
+			for i, destination := range service.Destinations {
+				got[i] = destination.Name
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("destinations: got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEndpointThatNamesNowhereIsLeftOut(t *testing.T) {
 	snapshot := snapshotFixture(t)
 	movement := &snapshot.Movements[0]
@@ -266,5 +307,52 @@ func TestJoinedTrainsDivisionsAndLinksAreFollowed(t *testing.T) {
 	divides := service.CallPoints[2].Divides
 	if len(divides) != 1 || divides[0].Position != "rear" || !reflect.DeepEqual(callNames(divides[0].CallPoints), []string{"After the join", "Branch terminus"}) {
 		t.Fatalf("the joined train's division: got %+v", divides)
+	}
+}
+
+func TestCountOfCoachesThatRunThroughIsLeftOutWhenTheFeedDisagrees(t *testing.T) {
+	// Darwin gives 2 coaches beyond the first division of this 8-coach train, though units of 2 and then 3
+	// coaches are what it leaves behind.
+	fixture := func() (*Snapshot, *Movement) {
+		snapshot := snapshotFixture(t)
+		movement := &snapshot.Movements[0]
+		movement.Coaches, movement.CoachCount = nil, ptr(int32(8))
+		calls := []Call{namedCall("c0", "FIRST", "FST", "First division"), namedCall("c1", "SECOND", "SND", "Second division"), namedCall("c2", "END", "END", "Terminus")}
+		for i := range calls {
+			calls[i].CoachCount = ptr(int32(2))
+		}
+		calls[0].FormationChange = &FormationChange{Detached: &FormationPart{Coaches: ptr(int32(2)), Position: ptr("rear")}}
+		calls[1].FormationChange = &FormationChange{Detached: &FormationPart{Coaches: ptr(int32(3)), Position: ptr("rear")}}
+		movement.CallingPoints = calls
+		return snapshot, movement
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(movement *Movement)
+		want   int
+	}{
+		{"Darwin's count disagrees", func(*Movement) {}, 0},
+		{"Darwin's count agrees", func(m *Movement) { m.CallingPoints[2].CoachCount = ptr(int32(3)) }, 3},
+		{"Darwin gives no count", func(m *Movement) { m.CallingPoints[2].CoachCount = nil }, 3},
+		{"the train has a next working", func(m *Movement) { m.Portions = []Portion{{Category: "NP"}} }, 0},
+		{"the train's length is unknown", func(m *Movement) { m.CoachCount = nil }, 2},
+		{"the coaches left behind are uncounted", func(m *Movement) { m.CallingPoints[1].FormationChange.Detached.Coaches = nil }, 2},
+		{"more are left behind than the train has", func(m *Movement) { m.CoachCount = ptr(int32(5)) }, 0},
+		{"coaches join on the way", func(m *Movement) {
+			m.CallingPoints[1].FormationChange.Attached = &FormationPart{Coaches: ptr(int32(4))}
+		}, 2},
+		{"another service joins or divides", func(m *Movement) { m.Portions = []Portion{{Category: "JJ"}} }, 2},
+		{"nothing is left behind", func(m *Movement) {
+			m.CallingPoints[0].FormationChange, m.CallingPoints[1].FormationChange = nil, nil
+		}, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			snapshot, movement := fixture()
+			tt.change(movement)
+			calls := Display(Reduce(nil, snapshot), Options{}, snapshot.Window.From).Services[0].CallPoints
+			if got := calls[len(calls)-1].Length; got != tt.want {
+				t.Fatalf("length at the terminus: got %d, want %d", got, tt.want)
+			}
+		})
 	}
 }

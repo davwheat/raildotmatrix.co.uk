@@ -72,42 +72,49 @@ func CombineNames(locations []model.Location) string {
 }
 
 // PortionLabels names the part of a dividing train that each calling point page is for: the train's own, and
-// then each portion that divides off, given the end of the train that each leaves from ("front", "middle",
-// "rear", or "" when the feed doesn't say). The train's own part is the front unless a portion is known to be
-// there. A portion at an unknown end is taken to be behind the ones before it, as the real boards assume: the
-// last one is the rear and the others the middle.
+// then each portion, given in the order that they divide off with the end of the train that each leaves from
+// ("front", "middle", "rear", or "" when the feed doesn't say). Only one part can be at each end of the train as
+// it stands here, so a portion that leaves from an end after another one has is in the middle.
 func PortionLabels(positions []string) (own string, portions []string) {
-	front, rear := slices.Contains(positions, "front"), slices.Contains(positions, "rear")
-	own = "Front"
-	switch {
-	case front && rear:
-		own = "Middle"
-	case front:
-		own = "Rear"
-	}
 	portions = make([]string, len(positions))
-	for i, position := range positions {
+	order := PortionOrder(positions)
+	for place, part := range order {
+		label := "Middle"
 		switch {
-		case position == "front":
-			portions[i] = "Front"
-		case position == "rear":
-			portions[i] = "Rear"
-		case position == "middle" || i < len(positions)-1 || rear || own == "Rear":
-			portions[i] = "Middle"
-		default:
-			portions[i] = "Rear"
+		case place == 0:
+			label = "Front"
+		case place == len(order)-1 && (part == 0 || positions[part-1] != "middle"):
+			label = "Rear"
+		}
+		if part == 0 {
+			own = label
+		} else {
+			portions[part-1] = label
 		}
 	}
 	return own, portions
 }
 
-// PortionRank orders the pages of a dividing train from the front of the train to the rear.
-func PortionRank(label string) int {
-	switch label {
-	case "Front":
-		return 0
-	case "Middle":
-		return 1
+// PortionOrder lists the parts of a dividing train from the front to the rear: 0 for the train's own part, and
+// i+1 for the portion at positions[i], which are as PortionLabels takes them. The train's own part is at the
+// front unless a portion is known to be there. Portions that nothing places are taken to be in order behind it,
+// as the real boards assume, but ahead of any that is known to be at the rear.
+func PortionOrder(positions []string) []int {
+	var front, middle, rear []int
+	for i, position := range positions {
+		switch position {
+		case "front":
+			front = append(front, i+1)
+		case "rear":
+			rear = append(rear, i+1)
+		default:
+			middle = append(middle, i+1)
+		}
 	}
-	return 2
+	// The first to leave from the rear is the furthest back.
+	slices.Reverse(rear)
+	if len(front) > 0 && len(rear) == 0 {
+		return slices.Concat(front, middle, []int{0})
+	}
+	return slices.Concat(front, []int{0}, middle, rear)
 }

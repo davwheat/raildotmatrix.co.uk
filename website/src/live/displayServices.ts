@@ -1,5 +1,6 @@
 import { AssociationCategory } from '../api-types/get-services-types'
 import { CallPoint, Service, getLegacyTocName, type IAssociation, type IMyTrainService } from '../api/ProcessServices'
+import { portionOrder } from '../components/displays/WestMidsLCD/portionLabels'
 import type { Call, CISState, Endpoint, Location, Movement, PlatformOverride, Portion } from './types'
 
 const date = (value: string | null) => (value ? new Date(value) : null)
@@ -26,7 +27,7 @@ class LiveService extends Service {
     super({
       id: movement.id,
       boardStationCrs: movement.station.crs || '',
-      destinations: terminatesHere(movement) ? [TERMINATES_HERE] : endpoints(advertisedDestinations(movement, journey)),
+      destinations: terminatesHere(movement) ? [TERMINATES_HERE] : [],
       terminatesHere: terminatesHere(movement),
       origins: endpoints(movement.origins),
       cancelled: movement.cancelled,
@@ -50,6 +51,13 @@ class LiveService extends Service {
         callPoints(leg.calls, movement.cancelled, call => divisions(call, leg.portions, movement, legacyNames, now)),
       ),
     })
+    if (!this.terminatesHere) this.destinations = endpoints(frontToRear(advertisedDestinations(movement, journey), this.passengerCallPoints))
+    const through = lengthRunningThrough(this, movement, journey)
+    if (through !== null) {
+      const last = this.passengerCallPoints[this.passengerCallPoints.length - 1]
+      // Either count can be the wrong one, and passengers are better off with no number than a wrong one.
+      last.length = !last.length || last.length === through ? through || null : null
+    }
   }
 
   get cancelReason() {
@@ -170,10 +178,26 @@ function advertisedDestinations(movement: Movement, journey: Journey): Endpoint[
       leg.portions.flatMap(portion => {
         const reached = portion.category === 'VV' && leg.calls.some(call => call.tpl === portion.at.tpl)
         const calls = reached ? portionCalls(portion, movement.cancelled) : null
-        return calls ? [unassociated(portion.destination || calls[calls.length - 1])] : []
+        return calls ? [{ ...unassociated(portion.destination || calls[calls.length - 1]), assoc_rid: portion.rid }] : []
       }),
     ),
   ]
+}
+
+/**
+ * Puts the destinations of a dividing train in the order of its parts, so that a board names them in the order that
+ * it describes their calling points. A destination whose portion isn't listed goes last.
+ */
+function frontToRear(destinations: Endpoint[], calls: CallPoint[]): Endpoint[] {
+  const divides = calls.flatMap(call => call.associations)
+  const rids = divides.map(({ service }) => (service instanceof LiveService ? service.movement.rid : null))
+  const order = portionOrder(divides.map(({ position }) => position))
+  const place = (destination: Endpoint) => {
+    if (!destination.assoc_rid) return order.indexOf(0)
+    const listed = rids.indexOf(destination.assoc_rid)
+    return listed === -1 ? order.length : order.indexOf(listed + 1)
+  }
+  return [...destinations].sort((a, b) => place(a) - place(b))
 }
 
 const passengerCall = (call: Call) => !!call.crs && !call.operational
@@ -270,6 +294,21 @@ function divisions(call: Call, portions: Portion[], movement: Movement, legacyNa
   return [{ type: AssociationCategory.Divide, service: left, position: trainEnd(detached.position) }]
 }
 
+/**
+ * How many of a train's coaches reach its last call, going by those that it leaves behind, or null when that can't
+ * be worked out. It checks Darwin's own length there, which can be wrong, as this can when the feed doesn't mention
+ * coaches that leave. A service that joins or divides off can change the length in ways the feed omits, so a train
+ * with one isn't checked.
+ */
+function lengthRunningThrough(service: IMyTrainService, movement: Movement, journey: Journey): number | null {
+  if (!service.length || journey.linked.length || movement.portions.some(portion => portion.category !== 'NP')) return null
+  if (journey.calls.some(call => call.formation_change?.attached)) return null
+  const left = service.passengerCallPoints.flatMap(point => point.associations.map(association => association.service?.length))
+  if (!left.length || !left.every(coaches => !!coaches)) return null
+  const remaining = left.reduce<number>((length, coaches) => length - (coaches ?? 0), service.length)
+  return Math.max(0, remaining)
+}
+
 function portionService(portion: Portion, calls: Call[], movement: Movement, legacyNames: boolean, now: number): IMyTrainService {
   const destinations = movement.destinations.filter(destination => destination.assoc_rid === portion.rid)
   return new LiveService(
@@ -345,6 +384,10 @@ export interface DisplayView {
   overrides: PlatformOverride[]
 }
 
+/**
+ * What a board shows. Warnings are only for the selected platforms, so a board for the whole station has none: a
+ * large station nearly always has one active, so its board would never show the trains.
+ */
 export function displayServices(
   state: CISState,
   platforms: string[] | null,
@@ -356,9 +399,7 @@ export function displayServices(
   const selected = selectedPlatforms(platforms)
   const overrides = [...state.overrides.values()].filter(
     override =>
-      (!selected || selected.has(override.platform.toUpperCase())) &&
-      Date.parse(override.activates_at) <= now &&
-      Date.parse(override.expires_at) > now,
+      selected?.has(override.platform.toUpperCase()) && Date.parse(override.activates_at) <= now && Date.parse(override.expires_at) > now,
   )
   const overridden = new Set(overrides.map(override => override.platform.toUpperCase()))
 
@@ -388,7 +429,7 @@ export function nextDisplayBoundary(state: CISState, platforms: string[] | null,
     if (at > now && at < next) next = at
   }
   for (const override of state.overrides.values()) {
-    if (selected && !selected.has(override.platform.toUpperCase())) continue
+    if (!selected?.has(override.platform.toUpperCase())) continue
     consider(override.activates_at)
     consider(override.expires_at)
   }

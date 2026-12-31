@@ -1,17 +1,20 @@
 package live
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
+	boardtext "github.com/davwheat/raildotmatrix.co.uk/led-board/internal/board"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/model"
 )
 
 // Options is the board's display policy. The service can narrow its payload to the same platforms, but that
 // narrows what is sent; these rules decide what is shown.
 type Options struct {
-	// Platforms lists the platforms the board watches. Empty means the whole station.
+	// Platforms lists the platforms the board watches. Empty means the whole station, without platform warnings: a
+	// large station nearly always has one active, so its board would never show the trains.
 	Platforms []string
 	// ShowUnconfirmed keeps trains whose platform is unpublished or suppressed.
 	ShowUnconfirmed bool
@@ -164,7 +167,7 @@ func nextBoundary(state *State, opts Options, now time.Time, visible []model.Ser
 		}
 	}
 	for _, override := range state.Overrides {
-		if selected != nil && !selected[strings.ToUpper(override.Platform)] {
+		if !selected[strings.ToUpper(override.Platform)] {
 			continue
 		}
 		consider(override.ActivatesAt)
@@ -212,10 +215,11 @@ func notice(overrides []*PlatformOverride) (model.Notice, string) {
 	return n, platform
 }
 
+// activeOverrides are the warnings in force at the selected platforms, so there are none when nothing is selected.
 func activeOverrides(state *State, selected map[string]bool, now time.Time) []*PlatformOverride {
 	var active []*PlatformOverride
 	for _, override := range state.Overrides {
-		if selected != nil && !selected[strings.ToUpper(override.Platform)] {
+		if !selected[strings.ToUpper(override.Platform)] {
 			continue
 		}
 		if !override.ActivatesAt.After(now) && override.ExpiresAt.After(now) {
@@ -315,10 +319,21 @@ func service(movement *Movement, legacyNames bool, now time.Time) model.Service 
 	if len(s.Coaches) > 0 {
 		s.Length = len(s.Coaches)
 	}
+	if through, known := lengthRunningThrough(s.Length, s.CallPoints, movement, advertised); known {
+		last := &s.CallPoints[len(s.CallPoints)-1]
+		switch last.Length {
+		case 0:
+			last.Length = through
+		case through:
+		default:
+			// Either count can be the wrong one, and passengers are better off with no number than a wrong one.
+			last.Length = 0
+		}
+	}
 	if s.TerminatesHere {
 		s.Destinations = []model.Location{{Name: terminatesHereName}}
 	} else {
-		s.Destinations = locations(advertisedDestinations(movement, advertised))
+		s.Destinations = locations(frontToRear(advertisedDestinations(movement, advertised), s.CallPoints))
 	}
 	if !times.UnknownDelay {
 		estimated := derefTime(times.Estimated)
@@ -481,7 +496,7 @@ func advertisedDestinations(movement *Movement, advertised journey) []Endpoint {
 				continue
 			}
 			if calls := portionCalls(portion, movement.Cancelled); calls != nil {
-				destination := Endpoint{Location: portion.Calls[len(portion.Calls)-1].Location}
+				destination := Endpoint{Location: portion.Calls[len(portion.Calls)-1].Location, AssocRID: &portion.RID}
 				if portion.Destination != nil {
 					destination.Location = *portion.Destination
 				}
@@ -490,6 +505,32 @@ func advertisedDestinations(movement *Movement, advertised journey) []Endpoint {
 		}
 	}
 	return out
+}
+
+// frontToRear puts the destinations of a dividing train in the order of its parts, so that a board names them in the
+// order that it describes their calling points. A destination whose portion isn't listed goes last.
+func frontToRear(destinations []Endpoint, calls []model.CallPoint) []Endpoint {
+	var rids, positions []string
+	for _, call := range calls {
+		for _, portion := range call.Divides {
+			rids = append(rids, portion.RID)
+			positions = append(positions, portion.Position)
+		}
+	}
+	order := boardtext.PortionOrder(positions)
+	place := func(destination Endpoint) int {
+		part := 0
+		if rid := deref(destination.AssocRID); rid != "" {
+			listed := slices.Index(rids, rid)
+			if listed == -1 {
+				return len(order)
+			}
+			part = listed + 1
+		}
+		return slices.Index(order, part)
+	}
+	slices.SortStableFunc(destinations, func(a, b Endpoint) int { return cmp.Compare(place(a), place(b)) })
+	return destinations
 }
 
 // dividesOff reports whether passengers can still travel in the portion that an associated destination belongs
@@ -619,6 +660,35 @@ func leftBehind(call *Call) []model.Portion {
 	return []model.Portion{{Length: int(derefInt(detached.Coaches)), Position: trainEnd(detached.Position)}}
 }
 
+// lengthRunningThrough is how many of a train's coaches reach its last call, going by those that it leaves behind,
+// and whether that can be worked out. It checks Darwin's own length there, which can be wrong, as this can when the
+// feed doesn't mention coaches that leave. A service that joins or divides off can change the length in ways the
+// feed omits, so a train with one isn't checked.
+func lengthRunningThrough(length int, calls []model.CallPoint, movement *Movement, advertised journey) (through int, known bool) {
+	changesTrain := func(portion Portion) bool { return portion.Category != "NP" }
+	if length == 0 || slices.ContainsFunc(movement.Portions, changesTrain) || len(advertised.linked) > 0 {
+		return 0, false
+	}
+	for i := range advertised.calls {
+		if change := advertised.calls[i].FormationChange; change != nil && change.Attached != nil {
+			return 0, false
+		}
+	}
+	remaining := length
+	for _, call := range calls {
+		for _, left := range call.Divides {
+			if left.Length == 0 {
+				return 0, false
+			}
+			remaining -= left.Length
+		}
+	}
+	if remaining == length {
+		return 0, false
+	}
+	return max(0, remaining), true
+}
+
 // trainEnd is an end of a train that the board has a name for, or empty.
 func trainEnd(position *string) string {
 	switch end := deref(position); end {
@@ -679,7 +749,7 @@ func divisions(portions []Portion, call *Call, cancelled bool) []model.Portion {
 			continue
 		}
 		if calls := portionCalls(portion, cancelled); calls != nil {
-			divides = append(divides, model.Portion{Length: int(derefInt(portion.CoachCount)), Position: trainEnd(portion.Position), CallPoints: calls})
+			divides = append(divides, model.Portion{RID: portion.RID, Length: int(derefInt(portion.CoachCount)), Position: trainEnd(portion.Position), CallPoints: calls})
 		}
 	}
 	if len(divides) == 1 && divides[0].Position == "" && call.DetachFront != nil {

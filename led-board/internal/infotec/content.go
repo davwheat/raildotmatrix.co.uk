@@ -1,7 +1,6 @@
 package infotec
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -152,40 +151,26 @@ func (b *Board) infoPages(s *model.Service) []page {
 func serviceInfo(s *model.Service) string {
 	var parts []string
 	if s.TerminatesHere {
-		parts = append(parts, s.TOC+" service. This is the service from "+board.CombineNames(s.Origins)+".")
-	} else {
-		text := article(s.TOC)
-		if s.TOC != "" {
-			text += " " + s.TOC
+		if toc := strings.TrimSpace(s.TOC); toc != "" {
+			parts = append(parts, toc+" service.")
 		}
-		text += " service"
+		parts = append(parts, "This is the service from "+board.CombineNames(s.Origins)+".")
+	} else {
+		text := board.OperatorService(s.TOC)
 		if s.Length > 0 {
 			text += " formed of " + strconv.Itoa(s.Length) + " coaches"
 		}
 		parts = append(parts, text+".")
 	}
-	switch {
-	case s.Cancelled && s.CancelReason != "":
-		parts = append(parts, s.CancelReason)
-	case !s.Cancelled && s.Delayed() && s.DelayReason != "":
-		parts = append(parts, s.DelayReason)
+	if reason := board.DisruptionReason(s); reason != "" {
+		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
-}
-
-func article(toc string) string {
-	switch toc {
-	case "Avanti West Coast", "Elizabeth Line", "East Midlands Railway", "Island Line":
-		return "An"
-	}
-	return "A"
 }
 
 type callingPage struct {
 	prefix   string
 	platform string
-	// position is the part of a dividing train that the page is for: "Front", "Middle" or "Rear".
-	position string
 	points   []string
 }
 
@@ -224,12 +209,14 @@ func (b *Board) callingPointPages(s *model.Service) []callingPage {
 	}
 	own, labels := board.PortionLabels(positions)
 	for i := range pages {
-		pages[i].position, pages[i].prefix = labels[i], coaches(labels[i], portions[i].Length)
+		pages[i].prefix = coaches(labels[i], portions[i].Length)
 	}
-	front := callingPage{position: own, prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}
-	pages = append([]callingPage{front}, pages...)
-	slices.SortStableFunc(pages, func(a, b callingPage) int { return board.PortionRank(a.position) - board.PortionRank(b.position) })
-	return pages
+	parts := append([]callingPage{{prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}}, pages...)
+	ordered := make([]callingPage, 0, len(parts))
+	for _, part := range board.PortionOrder(positions) {
+		ordered = append(ordered, parts[part])
+	}
+	return ordered
 }
 
 func (b *Board) callText(cp model.CallPoint) string {

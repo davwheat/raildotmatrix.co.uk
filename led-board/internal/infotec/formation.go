@@ -159,6 +159,16 @@ func (b *Board) coachFacilities(c model.Coach) (options [5]string, count int) {
 	return
 }
 
+// loadingFill is the size of the block that shows how full a coach is. It's as bright as the outline by default, so
+// a full block leaves a dark dot on every side of an interior of the given size to stay distinct from it.
+func loadingFill(interiorW, interiorH, loading int) (w, h int) {
+	if loading <= 0 {
+		return 0, 0
+	}
+	h = max(1, (min(100, loading)*(interiorH-2)+50)/100)
+	return max(1, interiorW-2), h
+}
+
 func drawFormationContents(f *frame.Frame, x, y, width, height, length int, contents *[128]coachContent, colour frame.RGB, brightness int) {
 	if contents == nil {
 		return
@@ -171,9 +181,9 @@ func drawFormationContents(f *frame.Frame, x, y, width, height, length int, cont
 		c := contents[i]
 		left := x + cab + i*coachW + 1
 		interior := board.Clip{X0: left, X1: left + coachW - 1, Y0: y + 1, Y1: y + height - 1}
-		if c.loading >= 0 {
-			fill := (min(100, c.loading)*(height-2) + 50) / 100
-			f.FillRect(left, y+height-1-fill, coachW-1, fill, board.Scale(colour, brightness, 100))
+		if c.loading > 0 {
+			fillW, fillH := loadingFill(coachW-1, height-2, c.loading)
+			f.FillRect(left+(coachW-1-fillW)/2, y+height-2-fillH, fillW, fillH, board.Scale(colour, brightness, 100))
 		}
 		face := font.InfotecFormation
 		board.DrawText(f, face, left+(coachW-1-face.Width(c.text))/2, y+(height-face.Height)/2, c.text, colour, interior)

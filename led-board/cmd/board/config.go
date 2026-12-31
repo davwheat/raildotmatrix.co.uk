@@ -15,12 +15,18 @@ import (
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/fixtures"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/infotec"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/matrix"
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/ssd1322"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/windowdisplay"
 )
 
 // configName is the config file looked for, without its extension, in the
 // working directory and then /etc when -config isn't given.
 const configName = "departure-board"
+
+// displays are the outputs that the display setting can name.
+var displays = []string{"matrix", "ssd1322", "window", "png"}
+
+const displayList = "matrix, ssd1322, window, or png"
 
 // config is every setting the board takes, in the shape of the config file.
 type config struct {
@@ -59,6 +65,7 @@ type config struct {
 	FPS                      int
 	Verbose                  bool
 	LED                      ledConfig
+	OLED                     ssd1322.Options
 }
 
 // ledConfig is the [led] table. It spells the privilege drop the way the
@@ -85,7 +92,7 @@ func addFlags(fs *flag.FlagSet) (configPath *string) {
 	fs.Bool("warning-platform", false, "name the platform in a stand clear or not-for-public-use warning, in place of \"this station\"")
 	fs.Bool("align-platform-rows", true, "align lower service columns and centre their prefix beneath the platform box (Infotec only)")
 	fs.String("ordinal-format", "suffix", "ordinal style: suffix (1st/2nd/3rd) or dot (1./2./3.)")
-	fs.Int("loading-brightness", 50, "coach loading fill brightness: 50, 75 or 100 percent (Infotec only)")
+	fs.Int("loading-brightness", 100, "coach loading fill brightness: 50, 75 or 100 percent (Infotec only)")
 	fs.String("formation-count", "none", "count beside the formation: none, number, coaches, coaches-no-brackets, carriages or carriages-no-brackets (Infotec only; wording falls back to a bracketed number if space is limited)")
 	coachLetterTOCs := commaList(infotec.DefaultCoachLetterTOCs())
 	fs.Var(&coachLetterTOCs, "coach-letter-tocs", "comma-separated TOC codes whose coach letters are shown; empty hides all letters (Infotec only)")
@@ -105,9 +112,10 @@ func addFlags(fs *flag.FlagSet) (configPath *string) {
 	fs.Bool("ampersand-calling-points", false, "join the last two calling points with \"&\" in place of \"and\" (Infotec only)")
 	fs.Int("fps", 50, "animation tick rate")
 	fs.Bool("v", false, "debug logging")
-	fs.String("display", "matrix", "where to show the board: matrix, window, or png")
+	fs.String("display", "matrix", "where to show the board: "+displayList)
 	fs.String("png-dir", "board-out", "directory that -display png writes frames to")
 	fs.Int("scale", windowdisplay.DefaultScale, "pixels per LED for -display window and png")
+	ssd1322.AddFlags(fs)
 	matrix.AddFlags(fs)
 	limitRefresh := fs.Lookup("led-limit-refresh")
 	limitRefresh.Usage = "cap the panel refresh rate in Hz; 0 for no cap (default: the board's own rate)"
@@ -172,7 +180,8 @@ func bindFlags(v *viper.Viper, fs *flag.FlagSet) {
 }
 
 // key returns the config key a flag maps to: the led-* flags form the led
-// table, and the rest keep their names with underscores.
+// table, the oled-* flags the oled table, and the rest keep their names with
+// underscores.
 func key(flagName string) string {
 	switch flagName {
 	case "v":
@@ -181,8 +190,10 @@ func key(flagName string) string {
 		return "platforms"
 	}
 	k := strings.ReplaceAll(flagName, "-", "_")
-	if rest, ok := strings.CutPrefix(k, "led_"); ok {
-		return "led." + rest
+	for _, table := range []string{"led", "oled"} {
+		if rest, ok := strings.CutPrefix(k, table+"_"); ok {
+			return table + "." + rest
+		}
 	}
 	return k
 }
@@ -252,6 +263,8 @@ func load(v *viper.Viper) (config, error) {
 		cfg.FormationIcons[i] = strings.ToLower(strings.TrimSpace(icon))
 	}
 	cfg.LED.DropPrivileges = !cfg.LED.NoDropPrivs
+	cfg.OLED.DropPrivileges = cfg.LED.DropPrivileges
+	cfg.OLED.Brightness = cfg.LED.Brightness
 	return cfg, nil
 }
 

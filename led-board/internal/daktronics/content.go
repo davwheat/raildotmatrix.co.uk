@@ -117,11 +117,22 @@ func destinationPages(s *model.Service, upper bool) []string {
 	return pages
 }
 
-// worldlineSplitPages names the first two destinations of a dividing train, the second after "and". The
-// Worldline board has room for no more, so a third portion's destination is left out.
+// worldlineDestinations are the destinations that the Worldline board has room to name: the first two, unless that
+// leaves out where the train itself goes.
+func worldlineDestinations(s *model.Service) []model.Location {
+	if len(s.Destinations) <= 2 || len(s.CallPoints) == 0 {
+		return s.Destinations[:min(2, len(s.Destinations))]
+	}
+	terminus := s.CallPoints[len(s.CallPoints)-1].Name
+	own := slices.IndexFunc(s.Destinations, func(d model.Location) bool { return d.Name == terminus })
+	return []model.Location{s.Destinations[0], s.Destinations[max(1, own)]}
+}
+
+// worldlineSplitPages names two destinations of a dividing train, the second after "and".
 func worldlineSplitPages(s *model.Service) []string {
-	first := strings.ToUpper(stationName(s.Destinations[0].CRS, s.Destinations[0].Name))
-	second := strings.ToUpper(stationName(s.Destinations[1].CRS, s.Destinations[1].Name))
+	named := worldlineDestinations(s)
+	first := strings.ToUpper(stationName(named[0].CRS, named[0].Name))
+	second := strings.ToUpper(stationName(named[1].CRS, named[1].Name))
 	return []string{first, "and " + second}
 }
 
@@ -178,7 +189,7 @@ func (b *Board) infoPages(s *model.Service) []page {
 // busInfo is the real board's message for a replacement bus, which names neither the operator nor the coaches.
 func busInfo(s *model.Service) []page {
 	var pages []page
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		pages = append(pages, page{text: reason})
 	}
 	calls := make([]string, len(s.CallPoints))
@@ -202,7 +213,7 @@ func (b *Board) arrivalInfo(s *model.Service) string {
 	if len(s.Origins) > 0 && s.Origins[0].Departs != nil {
 		text = "This is the " + s.Origins[0].Departs.In(b.cfg.Zone).Format("15:04") + " from " + board.CombineNames(s.Origins) + "."
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		text += " " + reason
 	}
 	return text
@@ -215,7 +226,7 @@ func serviceInfo(s *model.Service) string {
 	if s.Length > 0 {
 		parts = append(parts, "Formed of "+strconv.Itoa(s.Length)+" coaches.")
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
@@ -223,43 +234,52 @@ func serviceInfo(s *model.Service) string {
 
 func worldlineInfo(s *model.Service) string {
 	var parts []string
-	calling := callingPointPages(s)
-	// Like the destinations, a third portion's calling points are left out.
-	if len(calling) > 2 {
-		calling = calling[:2]
-	}
-	for _, cp := range calling {
+	for _, cp := range worldlineCallingPages(s) {
 		parts = append(parts, cp.prefix+" "+joinCalls(cp.points, true))
 	}
 	switch {
 	case s.TerminatesHere:
-		parts = append(parts, "A "+s.TOC+" service.", "This is the service from "+board.CombineNames(s.Origins)+".")
+		parts = append(parts, board.OperatorService(s.TOC)+".", "This is the service from "+board.CombineNames(s.Origins)+".")
 	case s.Length > 0:
-		parts = append(parts, "A "+s.TOC+" service which has "+strconv.Itoa(s.Length)+" coaches.")
+		parts = append(parts, board.OperatorService(s.TOC)+" which has "+strconv.Itoa(s.Length)+" coaches.")
 	default:
-		parts = append(parts, "A "+s.TOC+" service.")
+		parts = append(parts, board.OperatorService(s.TOC)+".")
 	}
-	if reason := reasonText(s); reason != "" {
+	if reason := board.DisruptionReason(s); reason != "" {
 		parts = append(parts, reason)
 	}
 	return strings.Join(parts, " ")
 }
 
-func reasonText(s *model.Service) string {
-	switch {
-	case s.Cancelled:
-		return s.CancelReason
-	case s.Delayed():
-		return s.DelayReason
+// worldlineCallingPages lists the calling points for the two destinations that worldlineSplitPages names. The rest
+// are left out, as those are.
+func worldlineCallingPages(s *model.Service) []callingPage {
+	pages := callingPointPages(s)
+	if len(pages) <= 2 {
+		return pages
 	}
-	return ""
+	named := worldlineDestinations(s)
+	other := slices.IndexFunc(pages, func(p callingPage) bool {
+		terminus := p.points[len(p.points)-1]
+		return !p.own && slices.ContainsFunc(named, func(d model.Location) bool { return d.Name == terminus })
+	})
+	if other == -1 {
+		other = slices.IndexFunc(pages, func(p callingPage) bool { return !p.own })
+	}
+	var kept []callingPage
+	for i, p := range pages {
+		if p.own || i == other {
+			kept = append(kept, p)
+		}
+	}
+	return kept
 }
 
 type callingPage struct {
 	prefix string
-	// position is the part of a dividing train that the page is for: "Front", "Middle" or "Rear".
-	position string
-	points   []string
+	// own is set on the page for the train's own part when portions divide from it.
+	own    bool
+	points []string
 }
 
 // callingPointPages lists the calling points of each portion of a train, as the web board does: the whole
@@ -296,12 +316,14 @@ func callingPointPages(s *model.Service) []callingPage {
 	}
 	own, labels := board.PortionLabels(positions)
 	for i := range pages {
-		pages[i].position, pages[i].prefix = labels[i], coaches(labels[i], portions[i].Length)
+		pages[i].prefix = coaches(labels[i], portions[i].Length)
 	}
-	front := callingPage{position: own, prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}
-	pages = append([]callingPage{front}, pages...)
-	slices.SortStableFunc(pages, func(a, b callingPage) int { return board.PortionRank(a.position) - board.PortionRank(b.position) })
-	return pages
+	parts := append([]callingPage{{prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all, own: true}}, pages...)
+	ordered := make([]callingPage, 0, len(parts))
+	for _, part := range board.PortionOrder(positions) {
+		ordered = append(ordered, parts[part])
+	}
+	return ordered
 }
 
 func coaches(position string, length int) string {

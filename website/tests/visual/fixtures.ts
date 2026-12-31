@@ -367,10 +367,12 @@ export const FIXTURES: Record<string, Fixture> = {
   'passing-train': {
     description: 'a stand clear warning replacing platform 2',
     snapshot: snapshot([victoriaService(), bedfordService()], [override('stand_clear', '2')]),
+    platforms: ['2'],
   },
   'non-public-train': {
     description: 'a not for public use warning replacing platform 2',
     snapshot: snapshot([victoriaService(), bedfordService()], [override('not_for_public_use', '2')]),
+    platforms: ['2'],
   },
   'platform-alteration': platformAlteration(),
 }
