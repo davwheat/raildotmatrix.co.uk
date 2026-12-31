@@ -212,11 +212,11 @@ and update (an empty list clears it). Notices are not currently rendered by the 
 `scroll_speed` sets how fast text scrolls, in dots per second. The defaults are 48 for Daktronics (the web
 board's 550 px/s) and 60 for Infotec (the web's 77 dots/s reads too fast on the panel).
 
-`small_scrolling_text = true` uses the "Infotec 10x4" font for calling points and service
+`small_scrolling_text = true` uses the "Infotec 10x5" font for calling points and service
 information, including their prefixes and pages that fit without scrolling. It defaults to `false`.
 The website and Pi management UI offer a Use smaller scrolling text toggle. The command-line flag is
 `-small-scrolling-text`, the environment variable is `BOARD_SMALL_SCROLLING_TEXT=true`, and the browser
-API and shared URLs use `smallScrollingText`. The smaller font redistributes space around the information
+API and shared URLs use `smallScrollingText`. The compact service row beside the clock keeps "Infotec 10x4". The smaller font redistributes space around the information
 row, formation and separator; widths, clipping and scroll duration follow the selected font.
 
 `ampersand_calling_points = true` joins the last two Infotec calling points with "&" in place of "and", such as

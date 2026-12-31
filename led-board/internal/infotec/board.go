@@ -35,7 +35,7 @@ type Config struct {
 	Colour frame.RGB
 	// ScrollSpeed is how fast text scrolls, in dots per second; 0 means DefaultScrollSpeed.
 	ScrollSpeed int
-	// SmallScrollingText uses the compact font for calling points and service information.
+	// SmallScrollingText uses the shorter Infotec 10x5 font for calling points and service information.
 	SmallScrollingText bool
 	// AmpersandCallingPoints joins the last two calling points with "&" in place of "and".
 	AmpersandCallingPoints bool
@@ -254,7 +254,7 @@ func (b *Board) geometry(details bool) geometry {
 
 func (g *geometry) infoFace() *font.Face {
 	if g.smallScrollingText {
-		return font.Infotec10x4
+		return font.Infotec10x5
 	}
 	return font.InfotecRegular
 }
