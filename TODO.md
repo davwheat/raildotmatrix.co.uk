@@ -53,10 +53,10 @@ that the module uses SPI, which the reporter wasn't sure about, and check that t
 - **Three-way splits (`09efbda`):** both portions that left from the rear were labelled "Rear". The first to leave is now
   "Rear" and later ones are "Middle", with the same rule mirrored at the front. Parts are listed from front to rear. The
   Worldline board shows the calling points of the two destinations that it names.
-- **Coach count of the part that runs through (`b1e7550`):** Darwin's length at the last call can be wrong when a train
-  leaves coaches behind twice. On `Y27124` on December 21, 2026, it gave 2 where the allocation had 3. The board now
-  subtracts the coaches left behind from the train's length. It keeps Darwin's count if a number is unknown, or if
-  coaches or another service join, divide off or link on the way.
+- **Coach count of the part that runs through (`b1e7550`, `1a049bf`):** Darwin's length at the last call can be wrong. On
+  `Y27124` on December 21, 2026, it gave 2 where the allocation had 3. The boards now subtract the coaches left behind
+  from the train's length and compare. If the two disagree, they leave out the number: "Front coaches calling at". If a
+  count is missing, or another service joins, divides off or links on the way, they use what Darwin gives.
 - **Coaches left behind at the front (`ba597c7` in Darwin Browser):** the feed ignored Darwin's `detachFront`, so it said
   "rear" for coaches that a train left from its front. On October 16, 2026, `1V23` from London Waterloo to Yeovil Junction
   left its front 3 coaches at Salisbury. The boards use the end that the feed gives, so they needed no change.
