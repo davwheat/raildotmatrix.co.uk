@@ -18,7 +18,7 @@ board = "daktronics"
 # Text colour: "amber" or "white".
 colour = "amber"
 
-# Platforms to show; empty shows the whole station.
+# Platforms to show; empty shows the whole station, without platform warnings.
 platforms = []
 show_unconfirmed_platforms = false
 

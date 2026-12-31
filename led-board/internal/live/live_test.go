@@ -446,17 +446,18 @@ func TestWarningsReplaceOnlyTheirPlatformAndExpire(t *testing.T) {
 	}}
 	state := Reduce(nil, initial)
 
-	active := Display(state, Options{}, initial.Window.From)
+	watched := Options{Platforms: []string{"2", "3"}}
+	active := Display(state, watched, initial.Window.From)
 	if !reflect.DeepEqual(ids(active.Services), []string{"other"}) || active.Notice != model.StandClear {
 		t.Errorf("active warning: services %v, notice %v", ids(active.Services), active.Notice)
 	}
 	if active.NoticePlatform != "2" {
 		t.Errorf("notice platform = %q, want 2", active.NoticePlatform)
 	}
-	if next := NextBoundary(state, Options{}, initial.Window.From); !next.Equal(at(t, "2026-09-13T10:01:00Z")) {
+	if next := NextBoundary(state, watched, initial.Window.From); !next.Equal(at(t, "2026-09-13T10:01:00Z")) {
 		t.Errorf("next boundary = %s, want the expiry", next)
 	}
-	expired := Display(state, Options{}, at(t, "2026-09-13T10:01:00Z"))
+	expired := Display(state, watched, at(t, "2026-09-13T10:01:00Z"))
 	if len(expired.Services) != 2 || expired.Notice != model.NoNotice {
 		t.Errorf("expired warning: services %v, notice %v", ids(expired.Services), expired.Notice)
 	}
@@ -468,23 +469,42 @@ func TestWarningsReplaceOnlyTheirPlatformAndExpire(t *testing.T) {
 	}
 
 	state.Overrides["warning"].Kind = NotForPublicUse
-	if got := Display(state, Options{}, initial.Window.From).Notice; got != model.NotForPublicUse {
+	if got := Display(state, watched, initial.Window.From).Notice; got != model.NotForPublicUse {
 		t.Errorf("notice = %v", got)
 	}
 	state.Overrides["pending"] = &PlatformOverride{
 		ID: "pending", Kind: StandClear, Platform: "3", ActivatesAt: at(t, "2026-09-13T10:00:30Z"), ExpiresAt: at(t, "2026-09-13T10:02:00Z"),
 	}
-	if next := NextBoundary(state, Options{}, initial.Window.From); !next.Equal(at(t, "2026-09-13T10:00:30Z")) {
+	if next := NextBoundary(state, watched, initial.Window.From); !next.Equal(at(t, "2026-09-13T10:00:30Z")) {
 		t.Errorf("next boundary = %s, want the pending activation", next)
 	}
 
 	pending := at(t, "2026-09-13T10:00:30Z")
-	if got := Display(state, Options{}, pending); got.Notice != model.StandClear || got.NoticePlatform != "3" {
+	if got := Display(state, watched, pending); got.Notice != model.StandClear || got.NoticePlatform != "3" {
 		t.Errorf("a passing train outranks a non-public one: notice %v at %q", got.Notice, got.NoticePlatform)
 	}
 	state.Overrides["warning"].Kind = StandClear
-	if got := Display(state, Options{}, pending); got.Notice != model.StandClear || got.NoticePlatform != "" {
+	if got := Display(state, watched, pending); got.Notice != model.StandClear || got.NoticePlatform != "" {
 		t.Errorf("warnings at two platforms name neither: notice %v at %q", got.Notice, got.NoticePlatform)
+	}
+}
+
+func TestWarningsAreNotShownWithoutAPlatformSelected(t *testing.T) {
+	initial := snapshotFixture(t)
+	initial.Overrides = []PlatformOverride{{
+		ID: "warning", Kind: StandClear, Station: initial.Station, Platform: "2",
+		ActivatesAt: initial.Window.From, ExpiresAt: at(t, "2026-09-13T10:01:00Z"),
+	}}
+	state := Reduce(nil, initial)
+	got := Display(state, Options{}, initial.Window.From)
+	if got.Notice != model.NoNotice || got.NoticePlatform != "" {
+		t.Errorf("notice %v at %q, want none", got.Notice, got.NoticePlatform)
+	}
+	if !reflect.DeepEqual(ids(got.Services), initial.Ordering) {
+		t.Errorf("services %v, want the train at the platform with the warning kept", ids(got.Services))
+	}
+	if next := NextBoundary(state, Options{}, initial.Window.From); !next.IsZero() {
+		t.Errorf("a warning that isn't shown scheduled a boundary at %s", next)
 	}
 }
 

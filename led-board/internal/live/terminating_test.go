@@ -55,6 +55,7 @@ func TestHideTerminatingBeforeServiceLimit(t *testing.T) {
 		t.Fatal("expected a connected empty board")
 	}
 	state.Overrides["warning"] = &PlatformOverride{ID: "warning", Platform: "2", Kind: StandClear, ActivatesAt: initial.Window.From, ExpiresAt: initial.Window.To}
+	opts.Platforms = []string{"2"}
 	if got := Display(state, opts, initial.Window.From); got.Notice != model.StandClear {
 		t.Fatal("hiding terminating trains suppressed a platform warning")
 	}

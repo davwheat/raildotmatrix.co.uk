@@ -11,7 +11,8 @@ import (
 // Options is the board's display policy. The service can narrow its payload to the same platforms, but that
 // narrows what is sent; these rules decide what is shown.
 type Options struct {
-	// Platforms lists the platforms the board watches. Empty means the whole station.
+	// Platforms lists the platforms the board watches. Empty means the whole station, without platform warnings: a
+	// large station nearly always has one active, so its board would never show the trains.
 	Platforms []string
 	// ShowUnconfirmed keeps trains whose platform is unpublished or suppressed.
 	ShowUnconfirmed bool
@@ -164,7 +165,7 @@ func nextBoundary(state *State, opts Options, now time.Time, visible []model.Ser
 		}
 	}
 	for _, override := range state.Overrides {
-		if selected != nil && !selected[strings.ToUpper(override.Platform)] {
+		if !selected[strings.ToUpper(override.Platform)] {
 			continue
 		}
 		consider(override.ActivatesAt)
@@ -212,10 +213,11 @@ func notice(overrides []*PlatformOverride) (model.Notice, string) {
 	return n, platform
 }
 
+// activeOverrides are the warnings in force at the selected platforms, so there are none when nothing is selected.
 func activeOverrides(state *State, selected map[string]bool, now time.Time) []*PlatformOverride {
 	var active []*PlatformOverride
 	for _, override := range state.Overrides {
-		if selected != nil && !selected[strings.ToUpper(override.Platform)] {
+		if !selected[strings.ToUpper(override.Platform)] {
 			continue
 		}
 		if !override.ActivatesAt.After(now) && override.ExpiresAt.After(now) {

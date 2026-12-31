@@ -112,6 +112,9 @@ so a destination beside a time, "Arrived" or "Delayed" has more room than one be
 `reserve_etd_column = true` to keep every destination clear of the space that "Cancelled" needs, whether the row
 shows a time or a status. The website offers the same **Reserve space for "Cancelled"** setting. In both cases, an expected time or "Arrived" keeps a 5-dot gap to its right.
 
+A platform warning replaces the trains only when `platforms` lists its platform. With no platforms listed, the board
+shows trains for the whole station and no warnings, because a large station nearly always has a warning in force.
+
 When a platform warning ends on the Daktronics board, the pinwheel wipes it away before the trains return. If no
 trains follow it, "CUSTOMER INFORMATION SYSTEM" replaces the warning at once. Set `clear_down_warning_to_cis = true`
 to wipe the warning away with the pinwheel first in that case too. The message then appears when the wipe ends. The
