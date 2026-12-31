@@ -176,7 +176,7 @@ func TestLoadingFillAndCoachBorders(t *testing.T) {
 			}
 		}
 	}
-	if counts != [4]int{65, 117, 0, 0} {
+	if counts != [4]int{44, 77, 0, 0} {
 		t.Fatalf("fill areas: %v", counts)
 	}
 }
@@ -222,6 +222,9 @@ func TestFormationUpdateRedrawsAtSameTime(t *testing.T) {
 
 func TestLoadingBrightnessPreservesFillArea(t *testing.T) {
 	b := New(Config{})
+	if b.cfg.LoadingBrightness != 100 {
+		t.Fatalf("default brightness = %d, want 100", b.cfg.LoadingBrightness)
+	}
 	for _, brightness := range []int{50, 75, 100} {
 		f := frame.New(40, 11)
 		contents := b.formationContents([]model.Coach{{Loading: 50}}, 0)
@@ -239,8 +242,50 @@ func TestLoadingBrightnessPreservesFillArea(t *testing.T) {
 				}
 			}
 		}
-		if lit != 65 {
+		if lit != 44 {
 			t.Fatalf("brightness %d changed fill area: %d", brightness, lit)
+		}
+	}
+}
+
+func TestLoadingFillLeavesABorder(t *testing.T) {
+	for _, length := range []int{1, 8, 12, 16, 40, 60, 66} {
+		cab, coachW, w := formationDimensions(200, 11, length)
+		if w == 0 {
+			t.Fatalf("no room for %d coaches", length)
+		}
+		for _, tc := range []struct{ loading, rows int }{{-1, 0}, {0, 0}, {1, 1}, {7, 1}, {50, 4}, {100, 7}, {150, 7}} {
+			f := frame.New(200, 11)
+			contents := [128]coachContent{}
+			for i := range contents {
+				contents[i].loading = tc.loading
+			}
+			drawFormationContents(f, 0, 0, f.W, f.H, length, &contents, board.White, 100)
+			for coach := range length {
+				left, right := cab+coach*coachW, cab+(coach+1)*coachW
+				columns := 0
+				for x := left; x <= right; x++ {
+					rows := 0
+					for y := range f.H {
+						if f.At(x, y) == frame.Black {
+							continue
+						}
+						rows++
+						if y >= f.H-2 || y < 2 || x == left || x == right || coachW > 3 && (x == left+1 || x == right-1) {
+							t.Fatalf("%d coaches at %d%%: fill touches the outline of coach %d at (%d,%d)", length, tc.loading, coach+1, x, y)
+						}
+					}
+					if rows != 0 {
+						columns++
+						if rows != tc.rows {
+							t.Fatalf("%d coaches at %d%%: %d rows, want %d", length, tc.loading, rows, tc.rows)
+						}
+					}
+				}
+				if want := max(1, coachW-3); tc.rows > 0 && columns != want {
+					t.Fatalf("%d coaches at %d%%: %d columns, want %d", length, tc.loading, columns, want)
+				}
+			}
 		}
 	}
 }

@@ -85,7 +85,7 @@ func addFlags(fs *flag.FlagSet) (configPath *string) {
 	fs.Bool("warning-platform", false, "name the platform in a stand clear or not-for-public-use warning, in place of \"this station\"")
 	fs.Bool("align-platform-rows", true, "align lower service columns and centre their prefix beneath the platform box (Infotec only)")
 	fs.String("ordinal-format", "suffix", "ordinal style: suffix (1st/2nd/3rd) or dot (1./2./3.)")
-	fs.Int("loading-brightness", 50, "coach loading fill brightness: 50, 75 or 100 percent (Infotec only)")
+	fs.Int("loading-brightness", 100, "coach loading fill brightness: 50, 75 or 100 percent (Infotec only)")
 	fs.String("formation-count", "none", "count beside the formation: none, number, coaches, coaches-no-brackets, carriages or carriages-no-brackets (Infotec only; wording falls back to a bracketed number if space is limited)")
 	coachLetterTOCs := commaList(infotec.DefaultCoachLetterTOCs())
 	fs.Var(&coachLetterTOCs, "coach-letter-tocs", "comma-separated TOC codes whose coach letters are shown; empty hides all letters (Infotec only)")

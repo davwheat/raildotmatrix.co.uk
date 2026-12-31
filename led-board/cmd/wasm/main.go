@@ -278,7 +278,7 @@ func boardConfig(zone *time.Location, o options) (string, formats.Config, error)
 	}
 	return o.string("board", "daktronics"), formats.Config{
 		Width: o.int("width", 256), Height: o.int("height", 64), Zone: zone, Colour: colour, Worldline: o.bool("worldline"), PageDestinations: o.bool("pageDestinations"), ReserveETDColumn: o.bool("reserveEtdColumn"), ClearDownWarningToCIS: o.bool("clearDownWarningToCis"), ScrollSpeed: o.int("scrollSpeed", 0),
-		RowPrefix: rowPrefix, OrdinalFormat: ordinalFormat, LoadingBrightness: o.int("loadingBrightness", 50), ClockStyle: o.string("clockStyle", ""), ServiceCount: serviceCount, WarningPlatform: o.bool("warningPlatform"),
+		RowPrefix: rowPrefix, OrdinalFormat: ordinalFormat, LoadingBrightness: o.int("loadingBrightness", 100), ClockStyle: o.string("clockStyle", ""), ServiceCount: serviceCount, WarningPlatform: o.bool("warningPlatform"),
 		FormationCount:         o.string("formationCount", "none"),
 		CoachLetterTOCs:        o.strings("coachLetterTocs"),
 		FormationIcons:         o.strings("formationIcons"),

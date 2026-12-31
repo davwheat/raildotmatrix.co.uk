@@ -336,7 +336,7 @@ func New(cfg Config) *Board {
 	}
 	cfg.ServiceCount = min(6, max(1, cfg.ServiceCount))
 	if cfg.LoadingBrightness == 0 {
-		cfg.LoadingBrightness = 50
+		cfg.LoadingBrightness = 100
 	}
 	if cfg.CoachLetterTOCs == nil {
 		cfg.CoachLetterTOCs = DefaultCoachLetterTOCs()
