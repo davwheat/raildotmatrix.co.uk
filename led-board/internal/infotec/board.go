@@ -308,6 +308,7 @@ type Board struct {
 	info        scroller
 	infoPage    int
 	infoText    board.TextRun
+	infoOutText board.TextRun
 	formation   formationCache
 	// swapIndex selects the 2nd or 3rd train in the lower row; swapFrom is the one it slid away from and
 	// swapStart when it did.
@@ -539,6 +540,7 @@ func (b *Board) advance(now time.Time) {
 	// single page the web parks a scrolled text off screen for good; restarting it is the deliberate departure.
 	if len(b.content.pages) > 0 && b.info.advance(now) {
 		b.selectPage((b.infoPage+1)%len(b.content.pages), b.info.start)
+		b.info.rolling = b.geo.pagesRoll(b.content.pages)
 		b.info.advance(now)
 	}
 	if hasSwap(b.content) && now.Sub(b.swapStart).Milliseconds() >= swapInterval {

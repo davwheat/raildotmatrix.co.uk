@@ -30,8 +30,10 @@ type scene struct {
 	steadyPlatform bool
 	first          rowScene
 	info           scrollScene
-	formation      int
-	coachContents  *[128]coachContent
+	// infoOut is the information page rolling out of the row while info rolls in.
+	infoOut       scrollScene
+	formation     int
+	coachContents *[128]coachContent
 	// lower holds services 2–6, which share one band and slide past each other when they swap.
 	lower [5]rowScene
 
@@ -71,7 +73,11 @@ func (b *Board) composeTrains(now time.Time, s *scene) {
 	s.formation = s.first.length
 	s.coachContents = b.cachedFormation(b.content.rows[0].coaches, now.Sub(b.steadyStart))
 	if len(b.content.pages) > 0 {
-		s.info = b.info.scene(now)
+		if b.info.rolling {
+			s.info, s.infoOut = b.info.rollScene(now)
+		} else {
+			s.info = b.info.scene(now)
+		}
 	}
 	lowerGeo := b.lowerGeometry()
 	lowerRow := func(r *row) rowScene {
@@ -157,7 +163,7 @@ func (b *Board) renderInfoChange(f *frame.Frame, s, previous *scene) bool {
 		return false
 	}
 	still := *s
-	still.info = previous.info
+	still.info, still.infoOut = previous.info, previous.infoOut
 	if still != *previous {
 		return false
 	}
@@ -167,9 +173,7 @@ func (b *Board) renderInfoChange(f *frame.Frame, s, previous *scene) bool {
 		return false
 	}
 	f.FillRect(c.X0, c.Y0, c.X1-c.X0, c.Y1-c.Y0, frame.Black)
-	if s.info.on {
-		b.drawInfo(f, &s.info, board.Scale(b.cfg.Colour, s.level, fadeLevels))
-	}
+	b.drawInfo(f, s, board.Scale(b.cfg.Colour, s.level, fadeLevels))
 	return true
 }
 
@@ -189,9 +193,7 @@ func (b *Board) renderTrains(f *frame.Frame, s *scene, colour frame.RGB) {
 		}
 		b.drawPlatformBox(f, boxColour)
 	}
-	if s.info.on {
-		b.drawInfo(f, &s.info, colour)
-	}
+	b.drawInfo(f, s, colour)
 	if s.formation > 0 {
 		b.drawTrainFormation(f, s, colour)
 	}
@@ -290,13 +292,22 @@ func (b *Board) drawTime(f *frame.Frame, face *font.Face, x, y int, hhmm string,
 	board.DrawCells(f, face, x, y, hhmm[2:], g.ch, colour, c)
 }
 
-func (b *Board) drawInfo(f *frame.Frame, sc *scrollScene, base frame.RGB) {
+func (b *Board) drawInfo(f *frame.Frame, s *scene, colour frame.RGB) {
+	if s.info.on {
+		b.drawInfoPage(f, &s.info, &b.infoText, colour)
+	}
+	if s.infoOut.on {
+		b.drawInfoPage(f, &s.infoOut, &b.infoOutText, colour)
+	}
+}
+
+func (b *Board) drawInfoPage(f *frame.Frame, sc *scrollScene, run *board.TextRun, base frame.RGB) {
 	g := &b.geo
 	c := g.infoBand()
 	y := g.infoY + sc.dy
 	colour := board.Scale(base, (fadeLevels-sc.unlit)*(fadeSteps-sc.faded), fadeLevels*fadeSteps)
 	board.DrawText(f, g.infoFace(), g.infoX, y, sc.prefix, colour, c)
-	b.infoText.Draw(f, g.infoFace(), sc.x, y, sc.text, colour, c.Intersect(board.Clip{X0: sc.clipX, X1: g.w, Y1: g.h}))
+	run.Draw(f, g.infoFace(), sc.x, y, sc.text, colour, c.Intersect(board.Clip{X0: sc.clipX, X1: g.w, Y1: g.h}))
 }
 
 func (b *Board) drawLines(f *frame.Frame, lines [3]string, colour frame.RGB) {
