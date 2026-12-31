@@ -124,7 +124,10 @@ func TestManagementAPI(t *testing.T) {
 	expect(save(rev, `{"led":{"rows":31}}`), 400)
 	expect(save(rev, `{"led":{"brightness":40.5}}`), 400)
 	expect(save(rev, `{"unknown":true}`), 400)
-	expect(save(rev, `{"crs":"BTN","platforms":["1","2"],"led":{"brightness":40}}`), 200)
+	expect(save(rev, `{"oled":{"unknown":1}}`), 400)
+	expect(save(rev, `{"oled":true}`), 400)
+	expect(save(rev, `{"display":"ssd1322","oled":{"dc_pin":25}}`), 400)
+	expect(save(rev, `{"crs":"BTN","platforms":["1","2"],"display":"ssd1322","led":{"brightness":40},"oled":{"dc_pin":5,"rotate":true}}`), 200)
 	if restarts != 1 {
 		t.Fatalf("expected one restart, got %d", restarts)
 	}
@@ -135,6 +138,9 @@ func TestManagementAPI(t *testing.T) {
 	}
 	if values["led"].(map[string]any)["brightness"] != int64(40) {
 		t.Fatalf("integer saved incorrectly: %s", data)
+	}
+	if oled := values["oled"].(map[string]any); oled["dc_pin"] != int64(5) || oled["rotate"] != true {
+		t.Fatalf("OLED settings saved incorrectly: %s", data)
 	}
 	backup, _ := os.ReadFile(config + ".bak")
 	if !bytes.Equal(backup, initial) {
