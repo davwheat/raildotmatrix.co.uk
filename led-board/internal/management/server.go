@@ -374,12 +374,12 @@ func validateValues(values map[string]any, fields []configschema.Field) error {
 	visit = func(values map[string]any, prefix string) error {
 		for k, v := range values {
 			name := prefix + k
-			if name == "led" {
+			if name == "led" || name == "oled" {
 				table, ok := v.(map[string]any)
 				if !ok {
-					return errors.New("led must be a table")
+					return fmt.Errorf("%s must be a table", name)
 				}
-				if err := visit(table, "led."); err != nil {
+				if err := visit(table, name+"."); err != nil {
 					return err
 				}
 				continue

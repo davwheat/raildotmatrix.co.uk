@@ -187,6 +187,13 @@ const labels = {
   "led.no_busy_waiting": "Sleep between refreshes",
   "led.no_drop_privs": "Keep root privileges",
   "led.show_refresh": "Log panel refresh rate",
+  "oled.spi_device": "OLED SPI device",
+  "oled.spi_clock_mhz": "OLED SPI clock (MHz)",
+  "oled.dc_pin": "OLED D/C pin (GPIO number)",
+  "oled.reset_pin": "OLED reset pin (GPIO number)",
+  "oled.rotate": "Rotate the OLED by 180 degrees",
+  "oled.mirror": "Mirror the OLED",
+  "oled.column_offset": "OLED column offset",
 };
 const helpText = {
   crs: "Three-letter CRS code, e.g. BTN for Brighton.",
@@ -205,6 +212,16 @@ const helpText = {
   "led.brightness": "From 1 to 100.",
   "led.rgb_sequence":
     "To find the right order, use Identify the colour order, which asks what the board shows.",
+  "oled.spi_clock_mhz":
+    "From 1 to 10. Reduce it if the picture has stray dots or shifted rows.",
+  "oled.dc_pin":
+    "The GPIO number, not the position on the header. The line is often marked DC or D/C.",
+  "oled.reset_pin":
+    "The GPIO number, not the position on the header. The line is often marked RES or RST.",
+  "oled.rotate": "Turn this on if the picture is upside down.",
+  "oled.mirror": "Turn this on if text reads backwards.",
+  "oled.column_offset":
+    "Change this if the picture is shifted sideways. Most modules use 28, and some use 24. Each step is four dots.",
   row_prefix: "What the board shows before each train's time.",
   platform_box: "Shows the first train's platform in a box beside it.",
   compact_lower_row: "Applies when the board shows the platform box.",
@@ -231,6 +248,7 @@ const nice = {
   ordinals: "Ordinals",
   platforms: "Platform numbers",
   matrix: "LED matrix",
+  ssd1322: "SSD1322 OLED",
   png: "PNG images",
   window: "Desktop window",
   none: "Nothing",
@@ -544,7 +562,14 @@ const needs = {
   compact_lower_row: "platform_box",
   align_platform_rows: "platform_box",
 };
-// showRelevantFields hides the settings that don't change the board with the board style and settings chosen.
+// The OLED shares only these settings with the LED matrix.
+const sharedPanelKeys = ["led.brightness", "led.no_drop_privs"];
+function forOtherDisplay(key, display) {
+  return display === "ssd1322"
+    ? key.startsWith("led.") && !sharedPanelKeys.includes(key)
+    : key.startsWith("oled.");
+}
+// showRelevantFields hides the settings that don't change the board with the display, board style and settings chosen.
 function showRelevantFields(container, prefix) {
   const values = formValues(prefix);
   for (const element of container.querySelectorAll("[data-key]")) {
@@ -552,18 +577,27 @@ function showRelevantFields(container, prefix) {
     const boards = wrap.dataset.boards?.split(" ");
     wrap.hidden =
       Boolean(boards && !boards.includes(values.board)) ||
+      forOtherDisplay(element.dataset.key, values.display) ||
       (element.dataset.key in needs && !values[needs[element.dataset.key]]);
   }
 }
 // The live feed's settings don't change how an example looks, and verbose logging would fill the console.
-const notPreviewed = new Set(["crs", "url", "fixture", "verbose", "led"]);
+const notPreviewed = new Set([
+  "crs",
+  "url",
+  "fixture",
+  "verbose",
+  "led",
+  "oled",
+]);
 function boardOptions(values) {
   const options = {};
   for (const [key, value] of Object.entries(values))
     if (!notPreviewed.has(key))
       options[key.replace(/_(\w)/g, (_, c) => c.toUpperCase())] = value;
-  options.width = values.led.cols * values.led.chain;
-  options.height = values.led.rows * values.led.parallel;
+  const oled = values.display === "ssd1322";
+  options.width = oled ? 256 : values.led.cols * values.led.chain;
+  options.height = oled ? 64 : values.led.rows * values.led.parallel;
   return options;
 }
 let previewTimer,

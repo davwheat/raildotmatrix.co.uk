@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/matrix"
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/ssd1322"
 )
 
 func parse(t *testing.T, args ...string) *flag.FlagSet {
@@ -247,7 +248,7 @@ func TestKeys(t *testing.T) {
 	want := strings.Fields(`board colour coach_letter_tocs formation_icons crs display fixture fps legacy_toc_names led.brightness led.chain led.cols
 		led.gpio_mapping led.limit_refresh led.multiplexing led.no_busy_waiting led.no_drop_privs led.no_hardware_pulse led.parallel
 		led.pwm_bits led.pwm_dither_bits led.pwm_lsb_nanoseconds led.rgb_sequence led.row_addr_type led.rows
-		led.scan_mode led.show_refresh led.slowdown_gpio align_platform_rows compact_lower_row loading_brightness formation_count clock_style ordinal_format service_count platform_box row_prefix platforms png_dir scale scroll_speed
+		led.scan_mode led.show_refresh led.slowdown_gpio oled.spi_device oled.spi_clock_mhz oled.dc_pin oled.reset_pin oled.rotate oled.mirror oled.column_offset align_platform_rows compact_lower_row loading_brightness formation_count clock_style ordinal_format service_count platform_box row_prefix platforms png_dir scale scroll_speed
 		show_unconfirmed_platforms hide_terminating small_scrolling_text url verbose warning_platform worldline page_destinations reserve_etd_column ampersand_calling_points clear_down_warning_to_cis service_separator`)
 	slices.Sort(keys)
 	slices.Sort(want)
@@ -265,8 +266,8 @@ func TestSettingsCoverEveryKey(t *testing.T) {
 	if _, ok := settings(v)["led.limit_refresh"]; !ok {
 		t.Error("a key without a default must still be watched")
 	}
-	if got := len(v.AllKeys()); got != 53 {
-		t.Errorf("%d keys, want 53", got)
+	if got := len(v.AllKeys()); got != 60 {
+		t.Errorf("%d keys, want 60", got)
 	}
 }
 
@@ -414,3 +415,78 @@ func TestFormationIconsConfig(t *testing.T) {
 }
 
 var _ viper.FlagValue = flagValue{}
+
+func loadConfig(t *testing.T, body string, args ...string) config {
+	t.Helper()
+	v, err := configure(parse(t, args...), writeConfig(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestOLEDConfig(t *testing.T) {
+	defaults := *ssd1322.Default()
+	defaults.RefreshHz = 0
+	if cfg := loadConfig(t, `display = "ssd1322"`); cfg.OLED != defaults {
+		t.Errorf("defaults = %+v, want %+v", cfg.OLED, defaults)
+	}
+
+	t.Setenv("BOARD_OLED_DC_PIN", "22")
+	cfg := loadConfig(t, `
+display = "ssd1322"
+[led]
+brightness = 35
+no_drop_privs = true
+[oled]
+spi_device = "/dev/spidev0.1"
+spi_clock_mhz = 8
+dc_pin = 5
+reset_pin = 6
+rotate = true
+mirror = true
+column_offset = 24
+`, "-oled-reset-pin", "27")
+	want := ssd1322.Options{
+		SPIDevice: "/dev/spidev0.1", SPIClockMHz: 8, DCPin: 22, ResetPin: 27, Rotate: true, Mirror: true, ColumnOffset: 24,
+		Brightness: 35,
+	}
+	if cfg.OLED != want {
+		t.Errorf("options = %+v, want %+v", cfg.OLED, want)
+	}
+}
+
+func TestDisplaysValidateOnlyTheirOwnSettings(t *testing.T) {
+	const badLED = "[led]\nrows = 31\ncols = 5\nrgb_sequence = \"XYZ\"\npwm_bits = 99\nlimit_refresh = -1\n"
+	const badOLED = "[oled]\ndc_pin = 25\nspi_clock_mhz = 40\n"
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"OLED with unusable panel settings", "display = \"ssd1322\"\n" + badLED, true},
+		{"OLED with unusable OLED settings", "display = \"ssd1322\"\n" + badOLED, false},
+		{"OLED too bright", "display = \"ssd1322\"\n[led]\nbrightness = 101\n", false},
+		{"matrix with unusable panel settings", badLED, false},
+		{"matrix with unusable OLED settings", badOLED, true},
+	} {
+		if err := validateConfig(loadConfig(t, tc.body)); (err == nil) != tc.valid {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}
+
+func TestDisplayChoices(t *testing.T) {
+	for _, field := range describeConfig(parse(t)) {
+		if field.Key == "display" {
+			if !slices.Equal(field.Choices, []string{"matrix", "ssd1322", "window", "png"}) {
+				t.Errorf("display choices = %v", field.Choices)
+			}
+			return
+		}
+	}
+	t.Error("display missing from the management schema")
+}

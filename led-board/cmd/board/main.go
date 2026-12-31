@@ -1,5 +1,5 @@
 // Command board shows live departures for one station, or a built-in example,
-// on the LED matrix, or on a desktop window or PNG files for debugging.
+// on the LED matrix or an SSD1322 OLED, or on a desktop window or PNG files for debugging.
 //
 // Settings come from a TOML config file, BOARD_* environment variables and
 // flags, each overriding the last; see config.go.
@@ -28,6 +28,7 @@ import (
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/matrix/pngdisplay"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/model"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/setupdisplay"
+	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/ssd1322"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/testpattern"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/version"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/windowdisplay"
@@ -114,8 +115,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	if !slices.Contains([]string{"matrix", "window", "png"}, cfg.Display) {
-		fmt.Fprintf(os.Stderr, "unknown display %q; want matrix, window, or png\n", cfg.Display)
+	if !slices.Contains(displays, cfg.Display) {
+		fmt.Fprintf(os.Stderr, "unknown display %q; want %s\n", cfg.Display, displayList)
 		fs.Usage()
 		os.Exit(2)
 	}
@@ -123,8 +124,13 @@ func main() {
 		return
 	}
 	opts := &cfg.LED.Options
+	panelW, panelH := opts.Cols, opts.Rows
+	width, height := opts.Cols*opts.Chain, opts.Rows*opts.Parallel
+	if cfg.Display == "ssd1322" {
+		panelW, panelH, width, height = ssd1322.Width, ssd1322.Height, ssd1322.Width, ssd1322.Height
+	}
 	b, err := formats.New(cfg.Board, formats.Config{
-		Width: opts.Cols * opts.Chain, Height: opts.Rows * opts.Parallel,
+		Width: width, Height: height,
 		Zone: zone, Colour: colour, Worldline: cfg.Worldline, PageDestinations: cfg.PageDestinations, ReserveETDColumn: cfg.ReserveETDColumn, ClearDownWarningToCIS: cfg.ClearDownWarningToCIS, ScrollSpeed: cfg.ScrollSpeed, RowPrefix: rowPrefix,
 		OrdinalFormat: ordinalFormat, LoadingBrightness: cfg.LoadingBrightness, ClockStyle: cfg.ClockStyle, ServiceCount: cfg.ServiceCount, WarningPlatform: cfg.WarningPlatform,
 		FormationCount:         cfg.FormationCount,
@@ -145,13 +151,18 @@ func main() {
 	} else if *setupStatus != "" && cfg.Fixture == "" {
 		b = &setupdisplay.Offline{Board: b, Setup: setupdisplay.Board{Path: *setupStatus, Colour: colour, Lost: true}}
 	}
-	if !v.IsSet("led.limit_refresh") {
-		opts.LimitRefreshRateHz = b.RefreshHz()
+	if cfg.Display == "ssd1322" {
+		cfg.OLED.RefreshHz = b.RefreshHz()
+		logger.Info("display timing", "refresh_hz", cfg.OLED.RefreshHz)
+	} else {
+		if !v.IsSet("led.limit_refresh") {
+			opts.LimitRefreshRateHz = b.RefreshHz()
+		}
+		if !v.IsSet("led.pwm_bits") {
+			opts.PWMBits = matrix.PWMBitsFor(opts.LimitRefreshRateHz)
+		}
+		logger.Info("panel timing", "refresh_hz", opts.LimitRefreshRateHz, "pwm_bits", opts.PWMBits)
 	}
-	if !v.IsSet("led.pwm_bits") {
-		opts.PWMBits = matrix.PWMBitsFor(opts.LimitRefreshRateHz)
-	}
-	logger.Info("panel timing", "refresh_hz", opts.LimitRefreshRateHz, "pwm_bits", opts.PWMBits)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -173,8 +184,8 @@ func main() {
 		fps:        cfg.FPS,
 		brightness: make(chan int, 1),
 		tests:      make(chan testpattern.Request, 1),
-		panelW:     opts.Cols,
-		panelH:     opts.Rows,
+		panelW:     panelW,
+		panelH:     panelH,
 		logger:     logger,
 	}
 	if v.ConfigFileUsed() != "" {
@@ -191,8 +202,8 @@ func main() {
 	// display drives the app rather than the other way round.
 	if cfg.Display == "window" {
 		err := windowdisplay.Run(windowdisplay.Options{
-			Width:  opts.Cols * opts.Chain,
-			Height: opts.Rows * opts.Parallel,
+			Width:  width,
+			Height: height,
 			Scale:  cfg.Scale,
 		}, func(d frame.Display) { a.run(ctx, d) })
 		if err != nil {
@@ -202,7 +213,7 @@ func main() {
 		return
 	}
 
-	display, err := openDisplay(cfg.Display, opts, cfg.PNGDir, cfg.Scale)
+	display, err := openDisplay(cfg, width, height)
 	if err != nil {
 		logger.Error("open display", "err", err)
 		os.Exit(1)
@@ -212,19 +223,21 @@ func main() {
 }
 
 // openDisplay opens the display that the display setting names, other than the window.
-func openDisplay(kind string, opts *matrix.Options, pngDir string, scale int) (frame.Display, error) {
-	switch kind {
+func openDisplay(cfg config, width, height int) (frame.Display, error) {
+	switch cfg.Display {
 	case "matrix":
-		return matrix.Open(opts)
+		return matrix.Open(&cfg.LED.Options)
+	case "ssd1322":
+		return ssd1322.Open(&cfg.OLED)
 	case "png":
 		return pngdisplay.New(pngdisplay.Options{
-			Dir:    pngDir,
-			Scale:  scale,
-			Width:  opts.Cols * opts.Chain,
-			Height: opts.Rows * opts.Parallel,
+			Dir:    cfg.PNGDir,
+			Scale:  cfg.Scale,
+			Width:  width,
+			Height: height,
 		})
 	default:
-		return nil, fmt.Errorf("unknown display %q; want matrix, window, or png", kind)
+		return nil, fmt.Errorf("unknown display %q; want %s", cfg.Display, displayList)
 	}
 }
 
