@@ -50,6 +50,8 @@ class LiveService extends Service {
         callPoints(leg.calls, movement.cancelled, call => divisions(call, leg.portions, movement, legacyNames, now)),
       ),
     })
+    const through = lengthRunningThrough(this, movement, journey)
+    if (through) this.passengerCallPoints[this.passengerCallPoints.length - 1].length = through
   }
 
   get cancelReason() {
@@ -268,6 +270,20 @@ function divisions(call: Call, portions: Portion[], movement: Movement, legacyNa
     now,
   )
   return [{ type: AssociationCategory.Divide, service: left, position: trainEnd(detached.position) }]
+}
+
+/**
+ * How many of a train's coaches reach its last call, or null when that can't be worked out. Darwin's own length
+ * there can be wrong for a train that leaves coaches behind more than once. Only coaches left behind are counted,
+ * because a service that joins or divides off can change the length in ways the feed omits.
+ */
+function lengthRunningThrough(service: IMyTrainService, movement: Movement, journey: Journey): number | null {
+  if (!service.length || journey.linked.length || movement.portions.some(portion => portion.category !== 'NP')) return null
+  if (journey.calls.some(call => call.formation_change?.attached)) return null
+  const left = service.passengerCallPoints.flatMap(point => point.associations.map(association => association.service?.length))
+  if (!left.length || !left.every(coaches => !!coaches)) return null
+  const remaining = left.reduce<number>((length, coaches) => length - (coaches ?? 0), service.length)
+  return remaining > 0 ? remaining : null
 }
 
 function portionService(portion: Portion, calls: Call[], movement: Movement, legacyNames: boolean, now: number): IMyTrainService {

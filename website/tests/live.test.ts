@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import NextTrain from '../src/components/displays/WestMidsLCD/NextTrainData'
+import { portionLabels, portionOrder } from '../src/components/displays/WestMidsLCD/portionLabels'
 import { attests, reduceCIS, connectCIS } from '../src/live/cis'
 import { streamUrl } from '../src/live/connection'
 import { digestState, stateDigest } from '../src/live/digest'
@@ -728,6 +732,96 @@ test('coaches left behind are a portion that goes no further', () => {
   // Coaches that join change nothing a passenger chooses a coach by.
   movement.calling_points[0].formation_change = { detached: null, attached: { coaches: 4, position: null } }
   assert.equal(displayServices(reduceCIS(null, message)!, null, false, false).services[0].passengerCallPoints[0].associations.length, 0)
+})
+
+test('the coaches that run through are those not left behind', () => {
+  // Darwin gives 2 coaches beyond the first division of this 8-coach train, though units of 2 and then 3 coaches
+  // are what it leaves behind.
+  const lengthAtTerminus = (edit: (movement: FeedMovement) => void = () => {}) => {
+    const message = snapshot()
+    const movement = message.movements[0]
+    const [template] = movement.calling_points
+    movement.portions = []
+    movement.coach_count = 8
+    movement.calling_points = [
+      namedCall(template, 'c0', 'FIRST', 'FST', 'First division'),
+      namedCall(template, 'c1', 'SECOND', 'SND', 'Second division'),
+      namedCall(template, 'c2', 'END', 'END', 'Terminus'),
+    ].map(call => ({ ...call, coach_count: 2 }))
+    movement.calling_points[0].formation_change = { detached: { coaches: 2, position: 'rear' }, attached: null }
+    movement.calling_points[1].formation_change = { detached: { coaches: 3, position: 'rear' }, attached: null }
+    edit(movement)
+    return displayServices(reduceCIS(null, message)!, null, false, false).services[0].passengerCallPoints.at(-1)!.length
+  }
+  assert.equal(lengthAtTerminus(), 3)
+  assert.equal(
+    lengthAtTerminus(movement => (movement.portions = [feedPortion(movement, { category: 'NP' })])),
+    3,
+    'the train has a next working',
+  )
+  const unchanged: [string, (movement: FeedMovement) => void][] = [
+    ["the train's length is unknown", movement => (movement.coach_count = null)],
+    ['the coaches left behind are uncounted', movement => (movement.calling_points[1].formation_change!.detached!.coaches = null)],
+    ['more are left behind than the train has', movement => (movement.coach_count = 5)],
+    ['coaches join on the way', movement => (movement.calling_points[1].formation_change!.attached = { coaches: 4, position: null })],
+    ['another service joins or divides', movement => (movement.portions = [feedPortion(movement, { category: 'JJ' })])],
+    [
+      'nothing is left behind',
+      movement => {
+        for (const call of movement.calling_points) delete call.formation_change
+      },
+    ],
+  ]
+  for (const [name, edit] of unchanged) assert.equal(lengthAtTerminus(edit), 2, name)
+})
+
+test('each part of a dividing train is named and placed from the front to the rear', () => {
+  // The order gives the train's own part as 0, and each portion as its place in positions, counted from 1.
+  const cases: [string, Parameters<typeof portionOrder>[0], string, string[], number[]][] = [
+    ['nothing says of one portion', [undefined], 'Front', ['Rear'], [0, 1]],
+    ['nothing says of two portions', [undefined, undefined], 'Front', ['Middle', 'Rear'], [0, 1, 2]],
+    ['the portion is at the rear', ['rear'], 'Front', ['Rear'], [0, 1]],
+    ['the portion is at the front', ['front'], 'Rear', ['Front'], [1, 0]],
+    ['the portion is in the middle', ['middle'], 'Front', ['Middle'], [0, 1]],
+    ['portions at both ends', ['front', 'rear'], 'Middle', ['Front', 'Rear'], [1, 0, 2]],
+    ['portions at both ends, the rear one first', ['rear', 'front'], 'Middle', ['Rear', 'Front'], [2, 0, 1]],
+    ['two portions leave from the rear', ['rear', 'rear'], 'Front', ['Rear', 'Middle'], [0, 2, 1]],
+    ['two portions leave from the front', ['front', 'front'], 'Rear', ['Front', 'Middle'], [1, 2, 0]],
+    ['three portions leave from the rear', ['rear', 'rear', 'rear'], 'Front', ['Rear', 'Middle', 'Middle'], [0, 3, 2, 1]],
+    ['two portions at each end', ['front', 'rear', 'front', 'rear'], 'Middle', ['Front', 'Rear', 'Middle', 'Middle'], [1, 3, 0, 4, 2]],
+    ['a portion at the rear and one that nothing places', ['rear', undefined], 'Front', ['Rear', 'Middle'], [0, 2, 1]],
+    ['a portion at the front and one that nothing places', ['front', undefined], 'Rear', ['Front', 'Middle'], [1, 2, 0]],
+  ]
+  for (const [name, positions, own, portions, order] of cases) {
+    assert.deepEqual(portionLabels(positions), { own, portions }, name)
+    assert.deepEqual(portionOrder(positions), order, name)
+  }
+})
+
+test('the LCD board describes a train that divides twice from the rear', () => {
+  const message = snapshot()
+  const movement = message.movements[0]
+  const [template] = movement.calling_points
+  const calls = [
+    namedCall(template, 'c0', 'FIRST', 'FST', 'First division'),
+    namedCall(template, 'c1', 'SECOND', 'SND', 'Second division'),
+    namedCall(template, 'c2', 'END', 'END', 'Terminus'),
+  ]
+  calls[2].coach_count = 3
+  movement.calling_points = calls
+  const portion = (at: FeedCall, rid: string, name: string, coaches: number) =>
+    feedPortion(movement, {
+      rid,
+      at,
+      position: 'rear',
+      coach_count: coaches,
+      calls: [at, namedCall(template, rid, rid, rid.slice(0, 3), name)],
+    })
+  movement.portions = [portion(calls[0], 'ONE', 'First branch', 2), portion(calls[1], 'TWO', 'Second branch', 4)]
+  const [nextTrain] = displayServices(reduceCIS(null, message)!, null, false, false).services
+  const text = renderToStaticMarkup(createElement(NextTrain, { nextTrain })).replace(/<[^>]*>/g, '')
+  const parts = [...text.matchAll(/Join the (\w+) (\d) coaches for [^.]* and ([\w ]+)/g)].map(match => match.slice(1).join(' ').trim())
+  assert.deepEqual(parts, ['front 3 Terminus', 'Middle 4 Second branch', 'Rear 2 First branch'], text)
 })
 
 test("a joined train's own divisions and links are followed", () => {
