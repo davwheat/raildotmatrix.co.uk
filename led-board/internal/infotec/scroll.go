@@ -54,31 +54,49 @@ type scroller struct {
 	// slide is how far the service-information page rises into the row when shown, or 0 for a calling page.
 	slide int
 	phase scrollPhase
+	// rolling is whether the page rolls in as the one in fading rolls out, instead of appearing after a gap.
+	rolling bool
 	// selected is when the page was chosen and start when the current phase began.
 	selected, start time.Time
-	// fading is the page that finished last, shown fading while the next one waits to appear, and fadeStart
-	// when it finished.
+	// fading is the page that finished last, shown fading while the next one waits to appear, or rolling out as
+	// the next one rolls in, and fadeStart when it finished.
 	fading    scrollScene
 	fadeStart time.Time
 }
 
-func (s *scroller) reset(p page, g *geometry, now time.Time) {
+// pageX returns the left edge of the area that p's text is shown in, and whether the text fits there.
+func (g *geometry) pageX(p page) (x int, fits bool) {
 	text := g.infoFace()
-	s.prefix, s.text = p.prefix, p.text
-	s.textW = text.Width(p.text)
-	s.x0 = g.infoX
-	staticX := s.x0
+	x = g.infoX
+	staticX := x
 	if p.prefix != "" {
 		// The list lines up with the destination column unless the prefix is too wide for that (min-width and
 		// padding-right in the SCSS).
-		s.x0 = max(g.infoDestX, g.infoX+text.Width(p.prefix)+prefixSpacing)
+		x = max(g.infoDestX, g.infoX+text.Width(p.prefix)+prefixSpacing)
 		// Stationary text needs a full word space after the prefix, including when checking whether it fits.
-		staticX = max(s.x0, g.infoX+text.Width(p.prefix+" ")+text.Spacing)
+		staticX = max(x, g.infoX+text.Width(p.prefix+" ")+text.Spacing)
 	}
-	s.static = s.textW <= g.w-staticX
-	if s.static {
-		s.x0 = staticX
+	if text.Width(p.text) <= g.w-staticX {
+		return staticX, true
 	}
+	return x, false
+}
+
+// pagesRoll reports whether each page rolls into the next, as the real boards do when none of them has to scroll.
+func (g *geometry) pagesRoll(pages []page) bool {
+	for _, p := range pages {
+		if _, fits := g.pageX(p); !fits {
+			return false
+		}
+	}
+	return len(pages) >= 2
+}
+
+func (s *scroller) reset(p page, g *geometry, now time.Time) {
+	s.prefix, s.text = p.prefix, p.text
+	s.textW = g.infoFace().Width(p.text)
+	s.x0, s.static = g.pageX(p)
+	s.rolling = false
 	s.outerW = g.w - s.x0
 	// A page that fits its row rises into place; a list that has to scroll enters from the right instead.
 	s.slide = 0
@@ -149,6 +167,17 @@ type scrollScene struct {
 // fadedSteps is how far a fade that began f milliseconds ago has got.
 func fadedSteps(f int64) int {
 	return int(f * fadeSteps / pageFade)
+}
+
+// rollScene returns the page rolling into the row and the one it replaces, both moving up together.
+func (s *scroller) rollScene(now time.Time) (in, out scrollScene) {
+	in = scrollScene{prefix: s.prefix, text: s.text, x: s.x0, clipX: s.x0, on: true}
+	if e := now.Sub(s.selected).Milliseconds(); e < swapSlide {
+		out = s.fading
+		out.dy = -int(int64(s.slide) * e / swapSlide)
+		in.dy = s.slide + out.dy
+	}
+	return in, out
 }
 
 func (s *scroller) scene(now time.Time) scrollScene {

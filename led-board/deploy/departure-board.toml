@@ -34,7 +34,7 @@ service_count = 3
 # Clock: normal, small-seconds (HH:MM ss), or small.
 clock_style = "normal"
 # Coach loading fill brightness: 50, 75 or 100 percent.
-loading_brightness = 50
+loading_brightness = 100
 # Count beside the formation: none, number, coaches, coaches-no-brackets, carriages or carriages-no-brackets.
 # Wording falls back to a bracketed number if needed.
 formation_count = "none"

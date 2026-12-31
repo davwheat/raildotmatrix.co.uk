@@ -45,6 +45,13 @@ func (b *Board) nextStillTick(now, next time.Time, pixels bool) time.Time {
 		}
 		consider(board.NextScrollPixel(now, s.start, s.speed))
 	}
+	if s.rolling {
+		if now.Sub(s.selected) < swapSlide*time.Millisecond {
+			return time.Time{}
+		}
+		consider(s.start.Add(time.Duration(s.duration()) * time.Millisecond))
+		return next
+	}
 	if elapsed := now.Sub(s.fadeStart); elapsed >= 0 && elapsed < pageFade*time.Millisecond {
 		return time.Time{}
 	}

@@ -35,7 +35,7 @@ type Config struct {
 	Colour frame.RGB
 	// ScrollSpeed is how fast text scrolls, in dots per second; 0 means DefaultScrollSpeed.
 	ScrollSpeed int
-	// SmallScrollingText uses the compact font for calling points and service information.
+	// SmallScrollingText uses the shorter Infotec 10x5 font for calling points and service information.
 	SmallScrollingText bool
 	// AmpersandCallingPoints joins the last two calling points with "&" in place of "and".
 	AmpersandCallingPoints bool
@@ -110,7 +110,8 @@ type geometry struct {
 	boxW, infoX, infoDestX int
 	formationY, formationH int
 	// stdX is the scheduled-time column, and timeW the width of a time drawn in digit cells with a
-	// colonCell-wide colon.
+	// colonCell-wide colon. The digit before the colon already ends in a blank dot, so the colon's cell only
+	// adds the one after it.
 	stdX, colonCell, timeW int
 	destX, destW           int
 	// firstY, infoY, sepY and secondY are the cap tops of the rows and the separator's dot row.
@@ -131,21 +132,16 @@ func newGeometry(w, h int, prefix board.RowPrefix) geometry {
 	// The grid gap is 36 px at 7.17 px per dot.
 	gap := 5
 	g := geometry{w: w, h: h, ch: ch, full: board.Clip{X1: w, Y1: h}}
-	x := 0
-	column := func(width int) int {
-		at := x
-		x += width + gap
-		return at
-	}
 	g.prefixW = 3 * ch
 	if prefix == board.PrefixPlatforms {
 		g.prefixW = board.PlatformWidth(text)
 	}
-	column(g.prefixW)
-	g.stdX = column(9 * ch / 2)
-	g.colonCell = ch / 2
+	// The real board starts the time closer to the prefix than the web's grid does, but keeps the destination in
+	// its grid column.
+	g.stdX = g.prefixW + 2
+	g.colonCell = 2
 	g.timeW = 4*ch + g.colonCell
-	g.destX = x
+	g.destX = g.prefixW + 9*ch/2 + 2*gap
 	g.infoDestX = g.destX
 	g.destW = w - g.destX - gap - 19*ch/2
 
@@ -195,47 +191,17 @@ func (b *Board) geometry(details bool) geometry {
 		details = true
 	}
 	g.details = details
-	if details {
-		// Use the slack between the rows for a formation without taking space from the clock.
-		g.secondY = g.clockY - font.InfotecRegular.Height - 1
-		g.sepY = g.secondY - 2
-		// On the 64-row panel, remove the extra gaps above and below the info
-		// row rather than shortening the cab for the main clock.
-		g.infoY = max(font.InfotecRegular.Height, min(g.infoY, g.sepY-font.InfotecRegular.Height-12))
-		g.formationY = min(g.infoY+font.InfotecRegular.Height+1, g.sepY-12)
-		g.formationH = min(11, g.sepY-g.formationY-1)
-	}
 	if g.boxW > 0 && (b.cfg.CompactLowerRow == nil || *b.cfg.CompactLowerRow) {
 		g.compact = true
 		if b.cfg.ClockStyle == "" {
 			g.clockStyle = "small"
 		}
-		g.clockY = g.h - max(font.Infotec10x4.Height, g.clockFace(false).Height)
 		g.clockCell = g.clockFace(false).Advance('0')
 		g.colon = g.clockFace(false).Advance(':')
 		g.clockX = g.w - g.clockWidth()
-		g.secondY = g.h - font.Infotec10x4.Height
-		g.sepY = g.clockY - 2
-		g.infoY = font.InfotecRegular.Height + 5
-		if details {
-			g.formationY, g.formationH = g.sepY-12, 11
-		}
 	}
-	if g.smallScrollingText && details {
-		// Share the space above the lower row between the information, formation
-		// and separator. The main font already reserves descender space, so give
-		// its following gap one fewer dot before distributing the remainder.
-		firstEnd, lowerTop := g.firstY+font.InfotecRegular.Height, g.secondY
-		if g.compact {
-			lowerTop = min(lowerTop, g.clockY)
-		}
-		spare := max(0, lowerTop-firstEnd-g.infoFace().Height-g.formationH-1)
-		firstGap := max(0, spare/4-1)
-		formationGap := (spare - firstGap) / 3
-		separatorGap := (spare - firstGap - formationGap) / 2
-		g.infoY = firstEnd + firstGap
-		g.formationY = g.infoY + g.infoFace().Height + formationGap
-		g.sepY = g.formationY + g.formationH + separatorGap
+	if details {
+		g.spaceRows()
 	} else {
 		g.infoY += (font.InfotecRegular.Height - g.infoFace().Height) / 2
 	}
@@ -256,9 +222,44 @@ func (b *Board) geometry(details bool) geometry {
 	return g
 }
 
+// compactBand is how many rows the compact lower row and its clock share below the separator.
+const compactBand = 16
+
+// spaceRows places the rows of a board that has room for a formation. The gaps between them are those of the real
+// boards, except that a normal scrolling font shares whatever rows it has equally. The small font's gaps are fixed,
+// and leave the spare rows above the separator when the clock is beside the lower row, or above the clock when it's
+// below.
+func (g *geometry) spaceRows() {
+	firstEnd, infoH := g.firstY+font.InfotecRegular.Height, g.infoFace().Height
+	g.formationH = 11
+	g.sepY = g.h - 1 - compactBand
+	if !g.compact {
+		// Two blank rows keep the lower row's descenders clear of the clock.
+		g.sepY = g.clockY - 2 - g.lowerFace().Height - 2
+	}
+	var infoGap, formationGap int
+	switch {
+	case g.smallScrollingText && g.compact:
+		infoGap, formationGap = 2, 2
+	case g.smallScrollingText:
+		infoGap, formationGap = 1, 1
+		g.sepY = min(g.sepY, firstEnd+infoGap+infoH+formationGap+g.formationH+1)
+	default:
+		spare := max(0, g.sepY-firstEnd-infoH-g.formationH)
+		infoGap = spare / 3
+		formationGap = (spare - infoGap + 1) / 2
+	}
+	g.infoY = firstEnd + infoGap
+	// A board too short for every row keeps the formation clear of the separator instead of the information row.
+	g.formationY = min(g.infoY+infoH+formationGap, g.sepY-1-g.formationH)
+	if !g.compact {
+		g.secondY = g.sepY + 2
+	}
+}
+
 func (g *geometry) infoFace() *font.Face {
 	if g.smallScrollingText {
-		return font.Infotec10x4
+		return font.Infotec10x5
 	}
 	return font.InfotecRegular
 }
@@ -307,6 +308,7 @@ type Board struct {
 	info        scroller
 	infoPage    int
 	infoText    board.TextRun
+	infoOutText board.TextRun
 	formation   formationCache
 	// swapIndex selects the 2nd or 3rd train in the lower row; swapFrom is the one it slid away from and
 	// swapStart when it did.
@@ -335,7 +337,7 @@ func New(cfg Config) *Board {
 	}
 	cfg.ServiceCount = min(6, max(1, cfg.ServiceCount))
 	if cfg.LoadingBrightness == 0 {
-		cfg.LoadingBrightness = 50
+		cfg.LoadingBrightness = 100
 	}
 	if cfg.CoachLetterTOCs == nil {
 		cfg.CoachLetterTOCs = DefaultCoachLetterTOCs()
@@ -538,6 +540,7 @@ func (b *Board) advance(now time.Time) {
 	// single page the web parks a scrolled text off screen for good; restarting it is the deliberate departure.
 	if len(b.content.pages) > 0 && b.info.advance(now) {
 		b.selectPage((b.infoPage+1)%len(b.content.pages), b.info.start)
+		b.info.rolling = b.geo.pagesRoll(b.content.pages)
 		b.info.advance(now)
 	}
 	if hasSwap(b.content) && now.Sub(b.swapStart).Milliseconds() >= swapInterval {

@@ -16,7 +16,7 @@ func TestCompactLowerRowKeepsClockClear(t *testing.T) {
 	for _, size := range sizes {
 		b := New(Config{Width: size[0], Height: size[1], PlatformBox: "10A"})
 		g := b.geo
-		if !g.compact || g.sepY != g.clockY-2 || g.secondBand().Y1 > g.h || g.formationY+g.formationH >= g.sepY {
+		if !g.compact || g.sepY != g.h-1-compactBand || g.secondBand().Y1 > g.h || g.formationY+g.formationH >= g.sepY {
 			t.Fatalf("invalid compact layout: %+v", g)
 		}
 		for _, etd := range []string{"On time", "Cancelled", "Delayed", "1234"} {

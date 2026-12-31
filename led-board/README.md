@@ -97,7 +97,8 @@ be readable by everyone.
   line that scrolls behind a prefix.
 - `infotec` is the Infotec landscape DMI, the board GTR stations use: the next train with a service
   information row beneath it, a separator, the 2nd and 3rd trains taking turns on one row, and a large
-  HH:MM:SS clock.
+  HH:MM:SS clock. When every information page fits its row, each page rolls up into the next. If any page has to
+  scroll, the pages take turns with a short gap between them instead.
 
 `worldline` applies to the Daktronics board only. It shows destinations in capitals and puts the calling points and
 service information in one message. The message scrolls in from the right and repeats without a pause: its next copy
@@ -161,7 +162,8 @@ Disable it to put the main clock beneath the row. Both clocks use the correspond
 "Clock" and "Small Clock" faces in `internal/font/fonts/infotec-clock.yaff` and
 `internal/font/fonts/infotec-small-clock.yaff`; the compact service row beside the clock uses
 `infotec-10x4.yaff`. When a train formation is shown and the clock is beneath the lower service row, that
-row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`.
+row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`. The first row
+draws the letters of an ordinal, such as the "st" in `1st`, in `infotec-10x4.yaff` too.
 
 `clock_style` selects `normal`, `small-seconds`, or `small` (small everything). The small-seconds
 layout displays HH:MM followed by small seconds with a gap and no second colon. The compact service row
@@ -187,7 +189,10 @@ When details are available, all coaches share five-second pages: identifiers, lo
 skip that page, while loading and facilities remain visible. Set `coach_letter_tocs = []` to hide all coach letters.
 The Pi management UI exposes this list; `-coach-letter-tocs VT,GR` and `BOARD_COACH_LETTER_TOCS=VT,GR`
 override it. The browser uses the same defaults and accepts a `coachLetterTocs` array.
-Loading fills the interior from the floor upwards in proportion to the percentage at `loading_brightness` (50, 75 or 100 percent, default 50). The website offers the same Loading fill brightness setting.
+Loading shows a block that rises from the floor in proportion to the percentage, with a one-dot gap between the block
+and the coach's outline. Any load above 0 percent shows at least one row. `loading_brightness` sets the block's
+brightness: 50, 75 or 100 percent of the outline's, with a default of 100. The website offers the same **Loading fill
+brightness** setting.
 Unknown loads remain hollow. Facility pages use the "Small formation contents" font: `§` for accessibility,
 `#` for cycles, `±` for toilets, `€` for food and `1st` for first class (including mixed-class coaches). Standard class is implicit.
 Coaches with fewer facilities hold their highest-priority facility for the spare slots (accessibility,
@@ -217,12 +222,17 @@ and update (an empty list clears it). Notices are not currently rendered by the 
 `scroll_speed` sets how fast text scrolls, in dots per second. The defaults are 48 for Daktronics (the web
 board's 550 px/s) and 60 for Infotec (the web's 77 dots/s reads too fast on the panel).
 
-`small_scrolling_text = true` uses the "Infotec 10x4" font for calling points and service
+`small_scrolling_text = true` uses the "Infotec 10x5" font for calling points and service
 information, including their prefixes and pages that fit without scrolling. It defaults to `false`.
 The website and Pi management UI offer a Use smaller scrolling text toggle. The command-line flag is
 `-small-scrolling-text`, the environment variable is `BOARD_SMALL_SCROLLING_TEXT=true`, and the browser
-API and shared URLs use `smallScrollingText`. The smaller font redistributes space around the information
-row, formation and separator; widths, clipping and scroll duration follow the selected font.
+API and shared URLs use `smallScrollingText`. The compact service row beside the clock keeps the narrower
+"Infotec 10x4" font. Widths, clipping and scroll duration follow the selected font.
+
+When a formation or platform box is shown, the selected font also sets the gaps between the rows. The regular
+font has equal gaps around the information row and formation: four blank dots each on a 256x64 panel with the
+clock beside the lower row, or one with the clock below. The smaller font has two-dot gaps with the clock beside,
+which leaves the spare space above the separator, or one-dot gaps with the clock below.
 
 `ampersand_calling_points = true` joins the last two Infotec calling points with "&" in place of "and", such as
 "Gatwick Airport (19:56) & Horsham (20:05).". It defaults to `false`. The website and Pi management UI offer a
