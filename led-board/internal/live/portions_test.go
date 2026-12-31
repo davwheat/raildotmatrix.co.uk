@@ -268,3 +268,48 @@ func TestJoinedTrainsDivisionsAndLinksAreFollowed(t *testing.T) {
 		t.Fatalf("the joined train's division: got %+v", divides)
 	}
 }
+
+func TestCoachesThatRunThroughAreThoseNotLeftBehind(t *testing.T) {
+	// Darwin gives 2 coaches beyond the first division of this 8-coach train, though units of 2 and then 3
+	// coaches are what it leaves behind.
+	fixture := func() (*Snapshot, *Movement) {
+		snapshot := snapshotFixture(t)
+		movement := &snapshot.Movements[0]
+		movement.Coaches, movement.CoachCount = nil, ptr(int32(8))
+		calls := []Call{namedCall("c0", "FIRST", "FST", "First division"), namedCall("c1", "SECOND", "SND", "Second division"), namedCall("c2", "END", "END", "Terminus")}
+		for i := range calls {
+			calls[i].CoachCount = ptr(int32(2))
+		}
+		calls[0].FormationChange = &FormationChange{Detached: &FormationPart{Coaches: ptr(int32(2)), Position: ptr("rear")}}
+		calls[1].FormationChange = &FormationChange{Detached: &FormationPart{Coaches: ptr(int32(3)), Position: ptr("rear")}}
+		movement.CallingPoints = calls
+		return snapshot, movement
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(movement *Movement)
+		want   int
+	}{
+		{"every change is known", func(*Movement) {}, 3},
+		{"the train has a next working", func(m *Movement) { m.Portions = []Portion{{Category: "NP"}} }, 3},
+		{"the train's length is unknown", func(m *Movement) { m.CoachCount = nil }, 2},
+		{"the coaches left behind are uncounted", func(m *Movement) { m.CallingPoints[1].FormationChange.Detached.Coaches = nil }, 2},
+		{"more are left behind than the train has", func(m *Movement) { m.CoachCount = ptr(int32(5)) }, 2},
+		{"coaches join on the way", func(m *Movement) {
+			m.CallingPoints[1].FormationChange.Attached = &FormationPart{Coaches: ptr(int32(4))}
+		}, 2},
+		{"another service joins or divides", func(m *Movement) { m.Portions = []Portion{{Category: "JJ"}} }, 2},
+		{"nothing is left behind", func(m *Movement) {
+			m.CallingPoints[0].FormationChange, m.CallingPoints[1].FormationChange = nil, nil
+		}, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			snapshot, movement := fixture()
+			tt.change(movement)
+			calls := Display(Reduce(nil, snapshot), Options{}, snapshot.Window.From).Services[0].CallPoints
+			if got := calls[len(calls)-1].Length; got != tt.want {
+				t.Fatalf("length at the terminus: got %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

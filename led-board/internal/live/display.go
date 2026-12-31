@@ -317,6 +317,9 @@ func service(movement *Movement, legacyNames bool, now time.Time) model.Service 
 	if len(s.Coaches) > 0 {
 		s.Length = len(s.Coaches)
 	}
+	if through := lengthRunningThrough(s.Length, s.CallPoints, movement, advertised); through > 0 {
+		s.CallPoints[len(s.CallPoints)-1].Length = through
+	}
 	if s.TerminatesHere {
 		s.Destinations = []model.Location{{Name: terminatesHereName}}
 	} else {
@@ -619,6 +622,34 @@ func leftBehind(call *Call) []model.Portion {
 	}
 	detached := call.FormationChange.Detached
 	return []model.Portion{{Length: int(derefInt(detached.Coaches)), Position: trainEnd(detached.Position)}}
+}
+
+// lengthRunningThrough is how many of a train's coaches reach its last call, or 0 when that can't be worked out.
+// Darwin's own length there can be wrong for a train that leaves coaches behind more than once. Only coaches left
+// behind are counted, because a service that joins or divides off can change the length in ways the feed omits.
+func lengthRunningThrough(length int, calls []model.CallPoint, movement *Movement, advertised journey) int {
+	changesTrain := func(portion Portion) bool { return portion.Category != "NP" }
+	if length == 0 || slices.ContainsFunc(movement.Portions, changesTrain) || len(advertised.linked) > 0 {
+		return 0
+	}
+	for i := range advertised.calls {
+		if change := advertised.calls[i].FormationChange; change != nil && change.Attached != nil {
+			return 0
+		}
+	}
+	remaining := length
+	for _, call := range calls {
+		for _, left := range call.Divides {
+			if left.Length == 0 {
+				return 0
+			}
+			remaining -= left.Length
+		}
+	}
+	if remaining == length {
+		return 0
+	}
+	return max(0, remaining)
 }
 
 // trainEnd is an end of a train that the board has a name for, or empty.
