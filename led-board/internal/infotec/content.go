@@ -1,7 +1,6 @@
 package infotec
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -184,8 +183,6 @@ func article(toc string) string {
 type callingPage struct {
 	prefix   string
 	platform string
-	// position is the part of a dividing train that the page is for: "Front", "Middle" or "Rear".
-	position string
 	points   []string
 }
 
@@ -224,12 +221,14 @@ func (b *Board) callingPointPages(s *model.Service) []callingPage {
 	}
 	own, labels := board.PortionLabels(positions)
 	for i := range pages {
-		pages[i].position, pages[i].prefix = labels[i], coaches(labels[i], portions[i].Length)
+		pages[i].prefix = coaches(labels[i], portions[i].Length)
 	}
-	front := callingPage{position: own, prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}
-	pages = append([]callingPage{front}, pages...)
-	slices.SortStableFunc(pages, func(a, b callingPage) int { return board.PortionRank(a.position) - board.PortionRank(b.position) })
-	return pages
+	parts := append([]callingPage{{prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}}, pages...)
+	ordered := make([]callingPage, 0, len(parts))
+	for _, part := range board.PortionOrder(positions) {
+		ordered = append(ordered, parts[part])
+	}
+	return ordered
 }
 
 func (b *Board) callText(cp model.CallPoint) string {

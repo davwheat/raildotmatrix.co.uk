@@ -223,12 +223,7 @@ func serviceInfo(s *model.Service) string {
 
 func worldlineInfo(s *model.Service) string {
 	var parts []string
-	calling := callingPointPages(s)
-	// Like the destinations, a third portion's calling points are left out.
-	if len(calling) > 2 {
-		calling = calling[:2]
-	}
-	for _, cp := range calling {
+	for _, cp := range worldlineCallingPages(s) {
 		parts = append(parts, cp.prefix+" "+joinCalls(cp.points, true))
 	}
 	switch {
@@ -245,6 +240,30 @@ func worldlineInfo(s *model.Service) string {
 	return strings.Join(parts, " ")
 }
 
+// worldlineCallingPages lists the calling points for the two destinations that worldlineSplitPages names. The rest
+// are left out, as those are.
+func worldlineCallingPages(s *model.Service) []callingPage {
+	pages := callingPointPages(s)
+	if len(pages) <= 2 {
+		return pages
+	}
+	named := s.Destinations[:min(2, len(s.Destinations))]
+	other := slices.IndexFunc(pages, func(p callingPage) bool {
+		terminus := p.points[len(p.points)-1]
+		return !p.own && slices.ContainsFunc(named, func(d model.Location) bool { return d.Name == terminus })
+	})
+	if other == -1 {
+		other = slices.IndexFunc(pages, func(p callingPage) bool { return !p.own })
+	}
+	var kept []callingPage
+	for i, p := range pages {
+		if p.own || i == other {
+			kept = append(kept, p)
+		}
+	}
+	return kept
+}
+
 func reasonText(s *model.Service) string {
 	switch {
 	case s.Cancelled:
@@ -257,9 +276,9 @@ func reasonText(s *model.Service) string {
 
 type callingPage struct {
 	prefix string
-	// position is the part of a dividing train that the page is for: "Front", "Middle" or "Rear".
-	position string
-	points   []string
+	// own is set on the page for the train's own part when portions divide from it.
+	own    bool
+	points []string
 }
 
 // callingPointPages lists the calling points of each portion of a train, as the web board does: the whole
@@ -296,12 +315,14 @@ func callingPointPages(s *model.Service) []callingPage {
 	}
 	own, labels := board.PortionLabels(positions)
 	for i := range pages {
-		pages[i].position, pages[i].prefix = labels[i], coaches(labels[i], portions[i].Length)
+		pages[i].prefix = coaches(labels[i], portions[i].Length)
 	}
-	front := callingPage{position: own, prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all}
-	pages = append([]callingPage{front}, pages...)
-	slices.SortStableFunc(pages, func(a, b callingPage) int { return board.PortionRank(a.position) - board.PortionRank(b.position) })
-	return pages
+	parts := append([]callingPage{{prefix: coaches(own, s.CallPoints[len(s.CallPoints)-1].Length), points: all, own: true}}, pages...)
+	ordered := make([]callingPage, 0, len(parts))
+	for _, part := range board.PortionOrder(positions) {
+		ordered = append(ordered, parts[part])
+	}
+	return ordered
 }
 
 func coaches(position string, length int) string {

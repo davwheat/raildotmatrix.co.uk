@@ -1,6 +1,7 @@
 package daktronics
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -398,5 +399,70 @@ func TestWorldlineSplitNamesTwoDestinations(t *testing.T) {
 	}
 	if len(c.pages) != 1 || strings.Contains(c.pages[0].text, "Bognor") || !strings.Contains(c.pages[0].text, "Littlehampton") {
 		t.Errorf("info = %+v, want the first two portions' calling points only", c.pages)
+	}
+}
+
+// The train leaves its rear coaches at Gatwick Airport for Bognor Regis, and then the rear of what's left at
+// Horsham for Littlehampton.
+func dividingTwiceFromTheRear() model.View {
+	view := fixtures.Steps("three-way-split")[0]
+	s := &view.Services[0]
+	gatwick, horsham := &s.CallPoints[0], &s.CallPoints[1]
+	littlehampton, bognor := horsham.Divides[0], horsham.Divides[1]
+	littlehampton.Position, bognor.Position = "rear", "rear"
+	gatwick.Divides, horsham.Divides = []model.Portion{bognor}, []model.Portion{littlehampton}
+	horsham.Length = 3
+	return view
+}
+
+func TestInfoPagesForATrainThatDividesTwiceFromTheRear(t *testing.T) {
+	pages := newTestBoard(t, false).derive(dividingTwiceFromTheRear()).pages
+	want := []page{
+		{prefix: "Front 3 coaches calling at:", text: " Gatwick Airport, HORSHAM."},
+		{prefix: "Middle 4 coaches calling at:", text: " Gatwick Airport, Horsham, LITTLEHAMPTON."},
+		{prefix: "Rear 2 coaches calling at:", text: " Gatwick Airport, Horsham, BOGNOR REGIS."},
+	}
+	if len(pages) != 4 || !slices.Equal(pages[1:], want) {
+		t.Fatalf("pages = %+v, want the last three to be %+v", pages, want)
+	}
+}
+
+func TestWorldlineSplitDescribesTheDestinationsThatItNames(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		destinations  []string
+		line1, line2  string
+		shown, hidden string
+	}{
+		{"the middle portion is named", []string{"Horsham", "Littlehampton", "Bognor Regis"}, "HORSHAM", "LITTLEHAMPTON", "Middle 4 coaches", "Rear"},
+		{"the rear portion is named", []string{"Horsham", "Bognor Regis", "Littlehampton"}, "HORSHAM", "BOGNOR REGIS", "Rear 2 coaches", "Middle"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := dividingTwiceFromTheRear()
+			s := &view.Services[0]
+			s.Destinations = nil
+			for _, name := range tt.destinations {
+				s.Destinations = append(s.Destinations, model.Location{Name: name})
+			}
+			c := newTestBoard(t, true).derive(view)
+			if c.rows[0].line1 != tt.line1 || c.rows[0].line2 != tt.line2 {
+				t.Errorf("destination = %q / %q, want %q / %q", c.rows[0].line1, c.rows[0].line2, tt.line1, tt.line2)
+			}
+			text := c.pages[0].text
+			if !strings.Contains(text, "Front 3 coaches") || !strings.Contains(text, tt.shown) || strings.Contains(text, tt.hidden) {
+				t.Errorf("info = %q, want the front portion and %s only", text, tt.shown)
+			}
+		})
+	}
+}
+
+// Coaches that go no further have no destination, so they can't displace a portion whose destination is named.
+func TestWorldlineSplitKeepsTheNamedPortionsWhenCoachesAreLeftBehind(t *testing.T) {
+	view := fixtures.Steps("dividing-service")[0]
+	s := &view.Services[0]
+	s.CallPoints[0].Divides = []model.Portion{{Length: 2, Position: "front"}}
+	text := newTestBoard(t, true).derive(view).pages[0].text
+	if !strings.Contains(text, "Horsham.") || !strings.Contains(text, "Littlehampton.") || strings.Contains(text, "Front") {
+		t.Fatalf("info = %q, want the portions for Horsham and Littlehampton only", text)
 	}
 }
