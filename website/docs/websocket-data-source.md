@@ -97,7 +97,8 @@ Each part of a dividing train is labelled with the end of the train it's at. The
 division, or else Darwin's `detach_front` does, and the board swaps the ends for each reversal (activity `RM`) that the train makes on the way
 there. The train's own part is the front unless a portion is known to be there. Where nothing says, the board assumes that each portion is behind
 the ones before it, as the real boards do. When several portions leave from the rear, the first to leave is the rear part and the later ones are
-middle parts. The front works in the same way. The board lists the parts from the front of the train to the rear.
+middle parts. The front works in the same way. The board lists the parts, and names their
+destinations, from the front of the train to the rear.
 
 A train can also leave coaches behind while it runs on as the same service. The feed reports those on the call's `formation_change`, and the
 board lists them as a part of the train that calls no further than that station. Darwin's coach count at the last call can be wrong for a train

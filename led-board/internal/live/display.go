@@ -1,10 +1,12 @@
 package live
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
+	boardtext "github.com/davwheat/raildotmatrix.co.uk/led-board/internal/board"
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/model"
 )
 
@@ -323,7 +325,7 @@ func service(movement *Movement, legacyNames bool, now time.Time) model.Service 
 	if s.TerminatesHere {
 		s.Destinations = []model.Location{{Name: terminatesHereName}}
 	} else {
-		s.Destinations = locations(advertisedDestinations(movement, advertised))
+		s.Destinations = locations(frontToRear(advertisedDestinations(movement, advertised), s.CallPoints))
 	}
 	if !times.UnknownDelay {
 		estimated := derefTime(times.Estimated)
@@ -486,7 +488,7 @@ func advertisedDestinations(movement *Movement, advertised journey) []Endpoint {
 				continue
 			}
 			if calls := portionCalls(portion, movement.Cancelled); calls != nil {
-				destination := Endpoint{Location: portion.Calls[len(portion.Calls)-1].Location}
+				destination := Endpoint{Location: portion.Calls[len(portion.Calls)-1].Location, AssocRID: &portion.RID}
 				if portion.Destination != nil {
 					destination.Location = *portion.Destination
 				}
@@ -495,6 +497,32 @@ func advertisedDestinations(movement *Movement, advertised journey) []Endpoint {
 		}
 	}
 	return out
+}
+
+// frontToRear puts the destinations of a dividing train in the order of its parts, so that a board names them in the
+// order that it describes their calling points. A destination whose portion isn't listed goes last.
+func frontToRear(destinations []Endpoint, calls []model.CallPoint) []Endpoint {
+	var rids, positions []string
+	for _, call := range calls {
+		for _, portion := range call.Divides {
+			rids = append(rids, portion.RID)
+			positions = append(positions, portion.Position)
+		}
+	}
+	order := boardtext.PortionOrder(positions)
+	place := func(destination Endpoint) int {
+		part := 0
+		if rid := deref(destination.AssocRID); rid != "" {
+			listed := slices.Index(rids, rid)
+			if listed == -1 {
+				return len(order)
+			}
+			part = listed + 1
+		}
+		return slices.Index(order, part)
+	}
+	slices.SortStableFunc(destinations, func(a, b Endpoint) int { return cmp.Compare(place(a), place(b)) })
+	return destinations
 }
 
 // dividesOff reports whether passengers can still travel in the portion that an associated destination belongs
@@ -712,7 +740,7 @@ func divisions(portions []Portion, call *Call, cancelled bool) []model.Portion {
 			continue
 		}
 		if calls := portionCalls(portion, cancelled); calls != nil {
-			divides = append(divides, model.Portion{Length: int(derefInt(portion.CoachCount)), Position: trainEnd(portion.Position), CallPoints: calls})
+			divides = append(divides, model.Portion{RID: portion.RID, Length: int(derefInt(portion.CoachCount)), Position: trainEnd(portion.Position), CallPoints: calls})
 		}
 	}
 	if len(divides) == 1 && divides[0].Position == "" && call.DetachFront != nil {

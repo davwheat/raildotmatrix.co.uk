@@ -155,6 +155,47 @@ func TestPortionThatNoLongerRunsIsNoDestination(t *testing.T) {
 	}
 }
 
+func TestDestinationsRunFromTheFrontOfTheTrainToTheRear(t *testing.T) {
+	const own, branch, second = "Destination from feed", "Branch terminus", "Second terminus"
+	divideAgain := func(movement *Movement, position string) {
+		again := movement.Portions[0]
+		again.RID, again.Position = "SECOND", ptr(position)
+		again.Calls = []Call{again.Calls[0], namedCall("s1", "SECOND", "SEC", second)}
+		movement.Portions = append(movement.Portions, again)
+		movement.Destinations = append(movement.Destinations, Endpoint{Location: again.Calls[1].Location, AssocRID: ptr("SECOND"), AssocCat: ptr("VV")})
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(movement *Movement, portion *Portion)
+		want   []string
+	}{
+		{"an unknown end", func(*Movement, *Portion) {}, []string{own, branch}},
+		{"a portion at the rear", func(_ *Movement, portion *Portion) { portion.Position = ptr("rear") }, []string{own, branch}},
+		{"a portion at the front", func(_ *Movement, portion *Portion) { portion.Position = ptr("front") }, []string{branch, own}},
+		{"a portion at both ends", func(movement *Movement, portion *Portion) {
+			portion.Position = ptr("rear")
+			divideAgain(movement, "front")
+		}, []string{second, own, branch}},
+		{"a false destination", func(movement *Movement, portion *Portion) {
+			portion.Position = ptr("front")
+			movement.FalseDestination = &Location{TPL: "FALSE", CRS: ptr("FLS"), Name: ptr("Elsewhere")}
+		}, []string{branch, "Elsewhere"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			snapshot, movement, portion := dividingFixture(t)
+			tt.change(movement, portion)
+			service := Display(Reduce(nil, snapshot), Options{}, snapshot.Window.From).Services[0]
+			got := make([]string, len(service.Destinations))
+			for i, destination := range service.Destinations {
+				got[i] = destination.Name
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("destinations: got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestEndpointThatNamesNowhereIsLeftOut(t *testing.T) {
 	snapshot := snapshotFixture(t)
 	movement := &snapshot.Movements[0]

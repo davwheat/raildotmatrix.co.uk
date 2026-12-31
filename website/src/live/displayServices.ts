@@ -1,5 +1,6 @@
 import { AssociationCategory } from '../api-types/get-services-types'
 import { CallPoint, Service, getLegacyTocName, type IAssociation, type IMyTrainService } from '../api/ProcessServices'
+import { portionOrder } from '../components/displays/WestMidsLCD/portionLabels'
 import type { Call, CISState, Endpoint, Location, Movement, PlatformOverride, Portion } from './types'
 
 const date = (value: string | null) => (value ? new Date(value) : null)
@@ -26,7 +27,7 @@ class LiveService extends Service {
     super({
       id: movement.id,
       boardStationCrs: movement.station.crs || '',
-      destinations: terminatesHere(movement) ? [TERMINATES_HERE] : endpoints(advertisedDestinations(movement, journey)),
+      destinations: terminatesHere(movement) ? [TERMINATES_HERE] : [],
       terminatesHere: terminatesHere(movement),
       origins: endpoints(movement.origins),
       cancelled: movement.cancelled,
@@ -50,6 +51,7 @@ class LiveService extends Service {
         callPoints(leg.calls, movement.cancelled, call => divisions(call, leg.portions, movement, legacyNames, now)),
       ),
     })
+    if (!this.terminatesHere) this.destinations = endpoints(frontToRear(advertisedDestinations(movement, journey), this.passengerCallPoints))
     const through = lengthRunningThrough(this, movement, journey)
     if (through) this.passengerCallPoints[this.passengerCallPoints.length - 1].length = through
   }
@@ -172,10 +174,26 @@ function advertisedDestinations(movement: Movement, journey: Journey): Endpoint[
       leg.portions.flatMap(portion => {
         const reached = portion.category === 'VV' && leg.calls.some(call => call.tpl === portion.at.tpl)
         const calls = reached ? portionCalls(portion, movement.cancelled) : null
-        return calls ? [unassociated(portion.destination || calls[calls.length - 1])] : []
+        return calls ? [{ ...unassociated(portion.destination || calls[calls.length - 1]), assoc_rid: portion.rid }] : []
       }),
     ),
   ]
+}
+
+/**
+ * Puts the destinations of a dividing train in the order of its parts, so that a board names them in the order that
+ * it describes their calling points. A destination whose portion isn't listed goes last.
+ */
+function frontToRear(destinations: Endpoint[], calls: CallPoint[]): Endpoint[] {
+  const divides = calls.flatMap(call => call.associations)
+  const rids = divides.map(({ service }) => (service instanceof LiveService ? service.movement.rid : null))
+  const order = portionOrder(divides.map(({ position }) => position))
+  const place = (destination: Endpoint) => {
+    if (!destination.assoc_rid) return order.indexOf(0)
+    const listed = rids.indexOf(destination.assoc_rid)
+    return listed === -1 ? order.length : order.indexOf(listed + 1)
+  }
+  return [...destinations].sort((a, b) => place(a) - place(b))
 }
 
 const passengerCall = (call: Call) => !!call.crs && !call.operational

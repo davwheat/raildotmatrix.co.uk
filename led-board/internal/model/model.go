@@ -17,6 +17,8 @@ type Location struct {
 
 // Portion is part of a dividing train that goes its own way from a calling point, or that goes no further.
 type Portion struct {
+	// RID is the service that the portion runs as, or empty for coaches that the train leaves behind.
+	RID string
 	// Length is the coach count, or 0 when unknown.
 	Length int
 	// Position is the end of the train, as it stands at this station, that the portion is at: "front", "middle"

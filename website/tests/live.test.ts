@@ -775,6 +775,14 @@ test('the coaches that run through are those not left behind', () => {
   for (const [name, edit] of unchanged) assert.equal(lengthAtTerminus(edit), 2, name)
 })
 
+test('the destinations of a dividing train run from the front to the rear', () => {
+  const names = (position: string | null) =>
+    dividing((_, portion) => (portion.position = position)).destinations.map(destination => destination.name)
+  assert.deepEqual(names(null), ['Destination from feed', 'Branch terminus'])
+  assert.deepEqual(names('rear'), ['Destination from feed', 'Branch terminus'])
+  assert.deepEqual(names('front'), ['Branch terminus', 'Destination from feed'])
+})
+
 test('each part of a dividing train is named and placed from the front to the rear', () => {
   // The order gives the train's own part as 0, and each portion as its place in positions, counted from 1.
   const cases: [string, Parameters<typeof portionOrder>[0], string, string[], number[]][] = [

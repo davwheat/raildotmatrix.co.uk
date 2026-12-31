@@ -117,11 +117,22 @@ func destinationPages(s *model.Service, upper bool) []string {
 	return pages
 }
 
-// worldlineSplitPages names the first two destinations of a dividing train, the second after "and". The
-// Worldline board has room for no more, so a third portion's destination is left out.
+// worldlineDestinations are the destinations that the Worldline board has room to name: the first two, unless that
+// leaves out where the train itself goes.
+func worldlineDestinations(s *model.Service) []model.Location {
+	if len(s.Destinations) <= 2 || len(s.CallPoints) == 0 {
+		return s.Destinations[:min(2, len(s.Destinations))]
+	}
+	terminus := s.CallPoints[len(s.CallPoints)-1].Name
+	own := slices.IndexFunc(s.Destinations, func(d model.Location) bool { return d.Name == terminus })
+	return []model.Location{s.Destinations[0], s.Destinations[max(1, own)]}
+}
+
+// worldlineSplitPages names two destinations of a dividing train, the second after "and".
 func worldlineSplitPages(s *model.Service) []string {
-	first := strings.ToUpper(stationName(s.Destinations[0].CRS, s.Destinations[0].Name))
-	second := strings.ToUpper(stationName(s.Destinations[1].CRS, s.Destinations[1].Name))
+	named := worldlineDestinations(s)
+	first := strings.ToUpper(stationName(named[0].CRS, named[0].Name))
+	second := strings.ToUpper(stationName(named[1].CRS, named[1].Name))
 	return []string{first, "and " + second}
 }
 
@@ -247,7 +258,7 @@ func worldlineCallingPages(s *model.Service) []callingPage {
 	if len(pages) <= 2 {
 		return pages
 	}
-	named := s.Destinations[:min(2, len(s.Destinations))]
+	named := worldlineDestinations(s)
 	other := slices.IndexFunc(pages, func(p callingPage) bool {
 		terminus := p.points[len(p.points)-1]
 		return !p.own && slices.ContainsFunc(named, func(d model.Location) bool { return d.Name == terminus })

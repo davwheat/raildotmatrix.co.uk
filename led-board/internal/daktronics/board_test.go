@@ -457,6 +457,20 @@ func TestWorldlineSplitDescribesTheDestinationsThatItNames(t *testing.T) {
 	}
 }
 
+func TestWorldlineSplitAlwaysNamesWhereTheTrainItselfGoes(t *testing.T) {
+	view := dividingTwiceFromTheRear()
+	s := &view.Services[0]
+	s.CallPoints[0].Divides[0].Position, s.CallPoints[1].Divides[0].Position = "front", "front"
+	s.Destinations = []model.Location{{Name: "Bognor Regis"}, {Name: "Littlehampton"}, {Name: "Horsham"}}
+	c := newTestBoard(t, true).derive(view)
+	if first := c.rows[0]; first.line1 != "BOGNOR REGIS" || first.line2 != "HORSHAM" {
+		t.Errorf("destination = %q / %q, want BOGNOR REGIS / HORSHAM", first.line1, first.line2)
+	}
+	if text := c.pages[0].text; !strings.Contains(text, "Front 2 coaches") || !strings.Contains(text, "Rear 3 coaches") || strings.Contains(text, "Middle") {
+		t.Errorf("info = %q, want the front and rear portions only", text)
+	}
+}
+
 // Coaches that go no further have no destination, so they can't displace a portion whose destination is named.
 func TestWorldlineSplitKeepsTheNamedPortionsWhenCoachesAreLeftBehind(t *testing.T) {
 	view := fixtures.Steps("dividing-service")[0]
