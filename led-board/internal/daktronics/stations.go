@@ -37,7 +37,7 @@ var abbreviatedStations = map[string]string{
 	"CCB": "Cardiff Bus Stn",
 	"CDQ": "Cardiff Queen St",
 	"CFO": "Chalfont & Lat",
-	"CGT": "Cattering Tesco",
+	"CGT": "Catterick G Tesco",
 	"CHC": "Charing Cross",
 	"CHX": "Charing Cross",
 	"CHZ": "Chatsworth House",
