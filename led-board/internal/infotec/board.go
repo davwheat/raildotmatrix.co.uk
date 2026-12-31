@@ -110,7 +110,8 @@ type geometry struct {
 	boxW, infoX, infoDestX int
 	formationY, formationH int
 	// stdX is the scheduled-time column, and timeW the width of a time drawn in digit cells with a
-	// colonCell-wide colon.
+	// colonCell-wide colon. The digit before the colon already ends in a blank dot, so the colon's cell only
+	// adds the one after it.
 	stdX, colonCell, timeW int
 	destX, destW           int
 	// firstY, infoY, sepY and secondY are the cap tops of the rows and the separator's dot row.
@@ -143,7 +144,7 @@ func newGeometry(w, h int, prefix board.RowPrefix) geometry {
 	}
 	column(g.prefixW)
 	g.stdX = column(9 * ch / 2)
-	g.colonCell = ch / 2
+	g.colonCell = 2
 	g.timeW = 4*ch + g.colonCell
 	g.destX = x
 	g.infoDestX = g.destX

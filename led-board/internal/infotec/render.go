@@ -247,7 +247,8 @@ func (b *Board) drawRow(f *frame.Frame, r *rowScene, g *geometry, prefixFace, te
 	}
 }
 
-// drawTime draws HHmm as the web's .time spans: each digit centred in a 1ch cell, the colon in a 0.5ch one.
+// drawTime draws HHmm as the web's .time spans: each digit centred in a 1ch cell, but with the colon in a
+// narrower cell than the web's to match the real board.
 func (b *Board) drawTime(f *frame.Frame, face *font.Face, x, y int, hhmm string, c board.Clip, colour frame.RGB) {
 	if len(hhmm) != 4 {
 		return
