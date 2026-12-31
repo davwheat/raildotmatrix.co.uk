@@ -3,6 +3,7 @@
 UK railway departure boards for a 256x64 HUB75 LED matrix (two chained 128x64 panels) driven by a Raspberry
 Pi, fed by the Darwin Browser live WebSocket stream. They're the Daktronics Data Display and Infotec boards of
 raildotmatrix.co.uk, whose website, in [`../website`](../website), runs this same code as WebAssembly.
+A small [SSD1322 OLED display](#use-an-ssd1322-oled-display) can take the place of the panels.
 
 It was developed on a Pi Zero 2 W, which has little CPU to spare, so the renderer redraws only when a dot changes, allocates nothing in the steady state, and
 hands each frame to the panel in a single call.
@@ -25,6 +26,7 @@ hands each frame to the panel in a single call.
 | `internal/font` | The Data Display and Infotec text and clock dot fonts. |
 | `internal/frame` | The RGB framebuffer and the `Display` interface every output implements. |
 | `internal/matrix` | `Display` for the LED matrix over `rpi-rgb-led-matrix`, plus a PNG display. |
+| `internal/ssd1322` | `Display` for a 256x64 SSD1322 OLED over SPI. |
 | `deploy` | systemd unit and example config file for the Pi. |
 
 The renderer never talks to hardware. Anything that implements `frame.Display` can show the board, so a
@@ -261,6 +263,116 @@ service with the new binary, and the board's log is in the journal:
 journalctl -u departure-board -f
 systemctl restart departure-board
 ```
+
+## Use an SSD1322 OLED display
+
+The board can run on a 256x64 greyscale OLED module with an SSD1322 controller, in place of the LED panels. The
+layouts are the same, in the module's own colour and 16 shades.
+
+This output follows the controller's datasheet but hasn't been tested on a real module.
+
+You need a 64-bit Raspberry Pi, such as a Pi 3B, with a 64-bit OS. The board doesn't run on a 32-bit OS. The
+[DietPi image](docs/build.md#dietpi-sd-card-image) for the Pi 3 is 64-bit.
+
+### Set the module to 4-wire SPI
+
+Many modules support several interfaces, and choose one with solder jumpers or resistors marked `BS0` and `BS1`. For
+4-wire SPI, connect both to ground. The module's documentation or the back of its circuit board shows which resistors
+to move. The board doesn't support the 3-wire SPI and parallel settings.
+
+### Connect the module
+
+Turn off the Pi before you connect anything. The table shows the default pins. Names differ between modules, so check
+yours against its documentation.
+
+| Module | Raspberry Pi | Header pin |
+|---|---|---|
+| `GND` | Ground | 20 |
+| `VCC` or `VDD` | 3.3 V | 17 |
+| `SCLK`, `SCL`, `CLK` or `D0` | GPIO 11 (SPI0 SCLK) | 23 |
+| `SDIN`, `SDA`, `MOSI` or `D1` | GPIO 10 (SPI0 MOSI) | 19 |
+| `CS` | GPIO 8 (SPI0 CE0) | 24 |
+| `D/C` or `DC` | GPIO 24 | 18 |
+| `RES` or `RST` | GPIO 25 | 22 |
+
+- The Pi's signals are 3.3 V. Use a module that accepts 3.3 V logic, and never connect a 5 V signal to a GPIO pin.
+- Use the supply voltage in the module's documentation. Connect 5 V only if the documentation says that the module
+  accepts it.
+- If a bare module has pins for `D2` to `D7`, `E/RD` and `R/W`, follow its documentation for 4-wire SPI. The
+  controller's datasheet leaves `D2` unconnected and connects the others to ground.
+- Keep the wires short. Long wires can corrupt the picture at the default clock.
+
+### Turn on SPI
+
+Add this line to `/boot/firmware/config.txt`, replacing any line that sets `dtparam=spi=off`, and then restart the Pi:
+
+```ini
+dtparam=spi=on
+```
+
+If you use the DietPi image, `config.txt` is at the root of the SD card. The image leaves SPI off, because the SPI pins
+are the ones that LED panels use on a `regular` adapter. For the same reason, don't connect an OLED and LED panels to
+one Pi.
+
+To check that SPI is on, look for `/dev/spidev0.0`:
+
+```sh
+ls /dev/spidev*
+```
+
+### Configure the board
+
+Set `display` in the config file, or choose **SSD1322 OLED** under **Advanced settings & diagnostics** in the
+management UI:
+
+```toml
+crs = "BTN"
+display = "ssd1322"
+
+[led]
+brightness = 60
+```
+
+With the DietPi image, edit `departure-board.toml` on the SD card before you start the Pi for the first time. If you
+set `crs` too, the board skips the setup steps for LED panels.
+
+These settings go in the `[oled]` table. As flags, they start with `-oled-`, such as `-oled-dc-pin`.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `spi_device` | `"/dev/spidev0.0"` | The SPI device. `/dev/spidev0.1` uses chip select CE1 (GPIO 7) instead of CE0. |
+| `spi_clock_mhz` | `10` | The SPI clock, from 1 to 10. The controller's limit is 10 MHz. |
+| `dc_pin` | `24` | The GPIO number of the D/C line. |
+| `reset_pin` | `25` | The GPIO number of the reset line. |
+| `rotate` | `false` | Turns the picture by 180 degrees. |
+| `mirror` | `false` | Reverses the picture from left to right. |
+| `column_offset` | `28` | The left edge of the picture in the controller's memory, in steps of 4 pixels, from 0 to 56. |
+
+`led.brightness` sets the OLED's contrast, and a change to it applies straight away. `led.no_drop_privs` also applies.
+The other `[led]` settings have no effect.
+
+If the picture isn't right, change one setting at a time:
+
+- **Upside down:** set `rotate = true`.
+- **Text reads backwards:** set `mirror = true`.
+- **Shifted sideways, or a blank strip at one edge:** change `column_offset`. Some 2.7-inch modules sold as ZJY need
+  `column_offset = 24` and `mirror = true`.
+- **Stray dots or shifted rows:** reduce `spi_clock_mhz`, and shorten the wires.
+- **Nothing at all:** check the interface jumpers, then `dc_pin`, `reset_pin` and the wiring. The board can't detect
+  the module, so the log doesn't report one that's missing.
+
+### Speed
+
+A full frame is 8,192 bytes, which takes 6.6 ms at 10 MHz, so the bus can carry about 150 full frames each second. The
+board sends only the rows that changed. A line of scrolling text is about 770 bytes on the Daktronics board and 1,150
+bytes on the Infotec board, or less than 1 ms. That leaves room for the default scroll speeds of 48 and 60 dots per
+second, even at a clock of 4 MHz.
+
+### Avoid burn-in
+
+OLED pixels fade with use, so parts of the picture that rarely change, such as the clock's colons and the platform box,
+can leave a permanent mark. To slow this down, use a low `brightness`, and turn off the board when nobody is looking at
+it.
 
 ## Development
 

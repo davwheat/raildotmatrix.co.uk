@@ -48,6 +48,12 @@ panel settings before boot if needed. Brightness changes apply live;
 restart the service or reboot for other manual changes. Shut down before
 removing the card to edit it on another computer.
 
+To use a 256x64 SSD1322 OLED instead of LED panels, make these changes
+before the first boot: add dtparam=spi=on to config.txt at the root of
+this partition, and set display = "ssd1322" and your station's crs in
+departure-board.toml. For the wiring, see "Use an SSD1322 OLED display"
+in led-board/README.md in the source repository.
+
 Logs: journalctl -u departure-board -u departure-board-manager -f
 Restart display: systemctl restart departure-board
 Reset web password: remove /var/lib/departure-board/password.json and

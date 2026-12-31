@@ -337,6 +337,7 @@ The `-display` flag of `cmd/board` selects where the board is shown:
 | Value | What it does |
 |---|---|
 | `matrix` | Drives the LED panels. This is the default and only works on the Pi. |
+| `ssd1322` | Drives an SSD1322 OLED over SPI. For the wiring and settings, see [Use an SSD1322 OLED display](../README.md#use-an-ssd1322-oled-display). Only works on Linux. |
 | `window` | Opens a desktop window that draws each LED as a round dot. Press Esc or close the window to quit. |
 | `png` | Writes every frame as a numbered PNG into the `-png-dir` directory (default `board-out`). |
 

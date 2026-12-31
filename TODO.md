@@ -40,11 +40,20 @@ layout and animations.
 
 ### 5. Support an SSD1322 OLED display
 
-- [ ] Add an output for a 256x64 SSD1322 OLED, for use with a Pi 3B.
+- [ ] Test `display = "ssd1322"` on a real 256x64 module with a Pi 3B.
 
-The resolution matches the LED panels, so the layouts don't need to change. Implement `frame.Display` in a new package,
-convert the frame to the display's 16 grey levels, and add a value to the `-display` option. Before you start, confirm
-that the module uses SPI, which the reporter wasn't sure about, and check that the bus can keep up with scrolling text.
+The output is in `internal/ssd1322`, and the README describes the wiring and settings. It follows the datasheet and other
+drivers, and its tests use a simulated bus, because nobody has tried it on a module. Ask the reporter to confirm that the
+module uses 4-wire SPI, and then check these points:
+
+- The picture is the right way up, isn't mirrored, and fills the display with no blank strip at either side. If not, note
+  which of `rotate`, `mirror` and `column_offset` fix it, and whether the defaults need to change.
+- Text is sharp, with no stray dots, shifted rows or faint lines beside bright text, at the default 10 MHz clock.
+- Scrolling is smooth on both boards, without visible tearing, and the board uses little of the Pi's processor.
+- The Infotec separator and fades are visible but clearly dimmer than the text, at a `led.brightness` of 60 and lower.
+- `led.brightness` changes the display without a restart, and 60 is a sensible default.
+- The display turns off when the service stops, and comes back when it starts.
+- The service works after it changes to user `daemon`, on both Raspberry Pi OS and the DietPi image.
 
 ## Fixed
 
