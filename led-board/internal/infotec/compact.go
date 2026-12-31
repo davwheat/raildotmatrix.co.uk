@@ -18,11 +18,12 @@ func (g *geometry) lowerFace() *font.Face {
 	return font.InfotecRegular
 }
 
-func (g *geometry) lowerPrefixFace() *font.Face {
+// lowerPrefixFaces keeps the whole ordinal at one height, unlike the first row, as the real boards do.
+func (g *geometry) lowerPrefixFaces() prefixFaces {
 	if g.compact || g.details {
-		return font.Infotec10x4
+		return prefixFaces{font.Infotec10x4, font.Infotec10x4}
 	}
-	return font.InfotecRegular
+	return prefixFaces{font.InfotecRegular, font.InfotecRegular}
 }
 
 // compactRow is where the compact lower row puts each column, which depends on the width of its expected time.

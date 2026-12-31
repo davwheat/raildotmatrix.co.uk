@@ -70,7 +70,7 @@ func TestRowPrefixDrawn(t *testing.T) {
 			}
 			expected := frame.New(testW, testH)
 			y := b.geo.firstY
-			board.DrawText(expected, font.InfotecRegular, 0, y, tc.want[0], b.cfg.Colour, board.Clip{X1: testW, Y1: testH})
+			b.drawPrefix(expected, firstPrefixFaces, 0, y, tc.want[0], b.cfg.Colour, board.Clip{X1: testW, Y1: testH})
 			for py := y; py < y+font.InfotecRegular.Height; py++ {
 				for x := 0; x < b.geo.stdX; x++ {
 					if f.At(x, py) != expected.At(x, py) {

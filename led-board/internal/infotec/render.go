@@ -180,7 +180,7 @@ func (b *Board) renderTrains(f *frame.Frame, s *scene, colour frame.RGB) {
 		if g.boxW > 0 {
 			first.prefix = ""
 		}
-		b.drawRow(f, &first, g, font.InfotecRegular, font.InfotecRegular, g.firstY, g.full, colour)
+		b.drawRow(f, &first, g, firstPrefixFaces, font.InfotecRegular, g.firstY, g.full, colour)
 	}
 	if g.boxW > 0 {
 		boxColour := colour
@@ -207,7 +207,7 @@ func (b *Board) renderTrains(f *frame.Frame, s *scene, colour frame.RGB) {
 			if g.compact {
 				b.drawCompactRow(f, &s.lower[i], colour)
 			} else {
-				b.drawRow(f, &s.lower[i], lowerGeo, g.lowerPrefixFace(), g.lowerFace(), g.secondY, g.secondBand(), colour)
+				b.drawRow(f, &s.lower[i], lowerGeo, g.lowerPrefixFaces(), g.lowerFace(), g.secondY, g.secondBand(), colour)
 			}
 		}
 	}
@@ -224,16 +224,47 @@ func (b *Board) lowerGeometry() *geometry {
 	return g
 }
 
+// prefixFaces are the faces of a row's prefix: suffix draws the letters of an ordinal, and number everything else.
+type prefixFaces struct{ number, suffix *font.Face }
+
+// firstPrefixFaces draws "1st" with letters shorter than its number, as the real boards do on the first row only.
+var firstPrefixFaces = prefixFaces{font.InfotecRegular, font.Infotec10x4}
+
+// splitOrdinal separates "1st" into "1" and "st". Any other prefix, such as "1." or "Pl 1", has no suffix.
+func splitOrdinal(prefix string) (number, suffix string) {
+	n := 0
+	for n < len(prefix) && prefix[n] >= '0' && prefix[n] <= '9' {
+		n++
+	}
+	if n == 0 || len(prefix)-n != 2 {
+		return prefix, ""
+	}
+	return prefix[:n], prefix[n:]
+}
+
+func (p prefixFaces) width(prefix string) int {
+	number, suffix := splitOrdinal(prefix)
+	if suffix == "" {
+		return p.number.Width(number)
+	}
+	return p.number.Width(number) + p.number.Spacing + p.suffix.Width(suffix)
+}
+
+func (b *Board) drawPrefix(f *frame.Frame, faces prefixFaces, x, y int, prefix string, colour frame.RGB, c board.Clip) {
+	number, suffix := splitOrdinal(prefix)
+	x = board.DrawText(f, faces.number, x, y, number, colour, c)
+	board.DrawText(f, faces.suffix, x, y+faces.number.Baseline-faces.suffix.Baseline, suffix, colour, c)
+}
+
 // drawRow keeps the columns of g whichever faces it draws in, because the faces share Infotec Regular's 1ch digit
 // advance.
-func (b *Board) drawRow(f *frame.Frame, r *rowScene, g *geometry, prefixFace, text *font.Face, y int, c board.Clip, colour frame.RGB) {
+func (b *Board) drawRow(f *frame.Frame, r *rowScene, g *geometry, prefix prefixFaces, text *font.Face, y int, c board.Clip, colour frame.RGB) {
 	x, y := r.dx, y+r.dy
-	prefix := c.Intersect(board.Clip{X0: x, X1: x + g.prefixW, Y1: g.h})
 	prefixX := x
 	if g.boxW > 0 {
-		prefixX += (g.boxW - prefixFace.Width(r.prefix)) / 2
+		prefixX += (g.boxW - prefix.width(r.prefix)) / 2
 	}
-	board.DrawText(f, prefixFace, prefixX, y, r.prefix, colour, prefix)
+	b.drawPrefix(f, prefix, prefixX, y, r.prefix, colour, c.Intersect(board.Clip{X0: x, X1: x + g.prefixW, Y1: g.h}))
 	b.drawTime(f, text, x+g.stdX, y, r.std, c, colour)
 	dest := c.Intersect(board.Clip{X0: x + g.destX, X1: x + g.destX + g.destW, Y1: g.h})
 	board.DrawText(f, text, x+g.destX, y, r.dest, colour, dest)
