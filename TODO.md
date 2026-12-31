@@ -60,6 +60,9 @@ that the module uses SPI, which the reporter wasn't sure about, and check that t
 - **Coaches left behind at the front (`ba597c7` in Darwin Browser):** the feed ignored Darwin's `detachFront`, so it said
   "rear" for coaches that a train left from its front. On October 16, 2026, `1V23` from London Waterloo to Yeovil Junction
   left its front 3 coaches at Salisbury. The boards use the end that the feed gives, so they needed no change.
+- **Destination order (`7c300f2`):** a dividing train's destinations are named from the front of the train to the rear, the
+  same order as its calling points. `1J15` from Birmingham International on November 7, 2026 said "Aberystwyth &
+  Pwllheli", although the front 2 coaches were for Pwllheli.
 - **Permanent warnings (`5e7cb4b`):** a board with no platform selected showed a warning for any platform, which hid the
   trains at large stations such as London Bridge. It now shows no platform warnings and keeps every train listed.
 - **Full stops (`2595fdb`):** delay and cancellation reasons end with a full stop on both boards, unless they already
@@ -97,9 +100,4 @@ that the module uses SPI, which the reporter wasn't sure about, and check that t
 
 ### Checked, no change needed
 
-- **`1J15` from Birmingham International on November 7, 2026:** the board said that the front 2 coaches were for
-  Pwllheli. The reporter says that Birmingham New Street's TIGER page also put the Pwllheli part at the front. Darwin has
-  the train reversing at Shrewsbury (`RM`) and dividing at Machynlleth with `detachFront` set to false, which fits: the
-  rear part there was at the front from Birmingham. False is also the value that Darwin gives where nothing divides, so
-  it's weak evidence. The unit allocation can't confirm it, because it shows a different train from Shrewsbury.
 - **"Calling at:" fade-in on the Infotec board:** already fixed in `eb724d6`.
