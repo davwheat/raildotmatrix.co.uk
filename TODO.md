@@ -8,12 +8,6 @@ repository.
 
 ### 1. Name the correct end of a dividing train
 
-- [ ] Fix Darwin Browser so that it uses Darwin's `detachFront` for coaches that a train leaves behind.
-
-On October 16, 2026, `1V23` from London Waterloo to Yeovil Junction left its front 3 coaches at Salisbury. Darwin set
-`detachFront`, but the feed's `formation_change` said "rear". The fix belongs in `formationChanges` in Darwin Browser's
-`internal/storage/gemini_movements.go`. The board needs no change.
-
 - [ ] Get the date and time of a Southern train to Hastings that showed the wrong end. None of the trains checked from
   October 16, 2026 divided.
 
@@ -63,6 +57,9 @@ that the module uses SPI, which the reporter wasn't sure about, and check that t
   leaves coaches behind twice. On `Y27124` on December 21, 2026, it gave 2 where the allocation had 3. The board now
   subtracts the coaches left behind from the train's length. It keeps Darwin's count if a number is unknown, or if
   coaches or another service join, divide off or link on the way.
+- **Coaches left behind at the front (`ba597c7` in Darwin Browser):** the feed ignored Darwin's `detachFront`, so it said
+  "rear" for coaches that a train left from its front. On October 16, 2026, `1V23` from London Waterloo to Yeovil Junction
+  left its front 3 coaches at Salisbury. The boards use the end that the feed gives, so they needed no change.
 - **Permanent warnings (`5e7cb4b`):** a board with no platform selected showed a warning for any platform, which hid the
   trains at large stations such as London Bridge. It now shows no platform warnings and keeps every train listed.
 - **Full stops (`2595fdb`):** delay and cancellation reasons end with a full stop on both boards, unless they already
