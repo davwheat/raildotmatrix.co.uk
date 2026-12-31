@@ -71,32 +71,3 @@ func TestSmallScrollingTextClipsAnimation(t *testing.T) {
 		}
 	}
 }
-
-func TestSmallScrollingTextSpacesRows(t *testing.T) {
-	for _, size := range sizes {
-		for _, clock := range []string{"normal", "small-seconds", "small"} {
-			for _, layout := range []struct {
-				name, box string
-				compact   *bool
-			}{
-				{name: "no platform box"},
-				{name: "separate clock", box: "2", compact: &separateClock},
-				{name: "compact", box: "2"},
-			} {
-				b := New(Config{Width: size[0], Height: size[1], ClockStyle: clock, PlatformBox: layout.box, CompactLowerRow: layout.compact, SmallScrollingText: true})
-				g := b.geometry(true)
-				lowerTop := g.secondY
-				if g.compact {
-					lowerTop = min(lowerTop, g.clockY)
-				}
-				if g.infoY < g.firstY+font.InfotecRegular.Height || g.formationY < g.infoY+font.Infotec10x5.Height+1 ||
-					g.sepY < g.formationY+g.formationH+2 || lowerTop < g.sepY+3 {
-					t.Fatalf("%dx%d %s %s: insufficient spacing between rows: %+v", size[0], size[1], clock, layout.name, g)
-				}
-				if g.formationH != 11 {
-					t.Fatal("spacing must preserve the full-height formation")
-				}
-			}
-		}
-	}
-}

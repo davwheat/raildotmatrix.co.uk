@@ -216,8 +216,13 @@ board's 550 px/s) and 60 for Infotec (the web's 77 dots/s reads too fast on the 
 information, including their prefixes and pages that fit without scrolling. It defaults to `false`.
 The website and Pi management UI offer a Use smaller scrolling text toggle. The command-line flag is
 `-small-scrolling-text`, the environment variable is `BOARD_SMALL_SCROLLING_TEXT=true`, and the browser
-API and shared URLs use `smallScrollingText`. The compact service row beside the clock keeps "Infotec 10x4". The smaller font redistributes space around the information
-row, formation and separator; widths, clipping and scroll duration follow the selected font.
+API and shared URLs use `smallScrollingText`. The compact service row beside the clock keeps the narrower
+"Infotec 10x4" font. Widths, clipping and scroll duration follow the selected font.
+
+When a formation or platform box is shown, the selected font also sets the gaps between the rows. The regular
+font has equal gaps around the information row and formation: four blank dots each on a 256x64 panel with the
+clock beside the lower row, or one with the clock below. The smaller font has two-dot gaps with the clock beside,
+which leaves the spare space above the separator, or one-dot gaps with the clock below.
 
 `ampersand_calling_points = true` joins the last two Infotec calling points with "&" in place of "and", such as
 "Gatwick Airport (19:56) & Horsham (20:05).". It defaults to `false`. The website and Pi management UI offer a

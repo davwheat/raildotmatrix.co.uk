@@ -191,47 +191,17 @@ func (b *Board) geometry(details bool) geometry {
 		details = true
 	}
 	g.details = details
-	if details {
-		// Use the slack between the rows for a formation without taking space from the clock.
-		g.secondY = g.clockY - font.InfotecRegular.Height - 1
-		g.sepY = g.secondY - 2
-		// On the 64-row panel, remove the extra gaps above and below the info
-		// row rather than shortening the cab for the main clock.
-		g.infoY = max(font.InfotecRegular.Height, min(g.infoY, g.sepY-font.InfotecRegular.Height-12))
-		g.formationY = min(g.infoY+font.InfotecRegular.Height+1, g.sepY-12)
-		g.formationH = min(11, g.sepY-g.formationY-1)
-	}
 	if g.boxW > 0 && (b.cfg.CompactLowerRow == nil || *b.cfg.CompactLowerRow) {
 		g.compact = true
 		if b.cfg.ClockStyle == "" {
 			g.clockStyle = "small"
 		}
-		g.clockY = g.h - max(font.Infotec10x4.Height, g.clockFace(false).Height)
 		g.clockCell = g.clockFace(false).Advance('0')
 		g.colon = g.clockFace(false).Advance(':')
 		g.clockX = g.w - g.clockWidth()
-		g.secondY = g.h - font.Infotec10x4.Height
-		g.sepY = g.clockY - 2
-		g.infoY = font.InfotecRegular.Height + 5
-		if details {
-			g.formationY, g.formationH = g.sepY-12, 11
-		}
 	}
-	if g.smallScrollingText && details {
-		// Share the space above the lower row between the information, formation
-		// and separator. The main font already reserves descender space, so give
-		// its following gap one fewer dot before distributing the remainder.
-		firstEnd, lowerTop := g.firstY+font.InfotecRegular.Height, g.secondY
-		if g.compact {
-			lowerTop = min(lowerTop, g.clockY)
-		}
-		spare := max(0, lowerTop-firstEnd-g.infoFace().Height-g.formationH-1)
-		firstGap := max(0, spare/4-1)
-		formationGap := (spare - firstGap) / 3
-		separatorGap := (spare - firstGap - formationGap) / 2
-		g.infoY = firstEnd + firstGap
-		g.formationY = g.infoY + g.infoFace().Height + formationGap
-		g.sepY = g.formationY + g.formationH + separatorGap
+	if details {
+		g.spaceRows()
 	} else {
 		g.infoY += (font.InfotecRegular.Height - g.infoFace().Height) / 2
 	}
@@ -250,6 +220,41 @@ func (b *Board) geometry(details bool) geometry {
 	g.infoSlide = (g.infoFace().Height*110 + 50) / 100
 	g.swapTravel = (g.lowerFace().Height*105 + 50) / 100
 	return g
+}
+
+// compactBand is how many rows the compact lower row and its clock share below the separator.
+const compactBand = 16
+
+// spaceRows places the rows of a board that has room for a formation. The gaps between them are those of the real
+// boards, except that a normal scrolling font shares whatever rows it has equally. The small font's gaps are fixed,
+// and leave the spare rows above the separator when the clock is beside the lower row, or above the clock when it's
+// below.
+func (g *geometry) spaceRows() {
+	firstEnd, infoH := g.firstY+font.InfotecRegular.Height, g.infoFace().Height
+	g.formationH = 11
+	g.sepY = g.h - 1 - compactBand
+	if !g.compact {
+		// Two blank rows keep the lower row's descenders clear of the clock.
+		g.sepY = g.clockY - 2 - g.lowerFace().Height - 2
+	}
+	var infoGap, formationGap int
+	switch {
+	case g.smallScrollingText && g.compact:
+		infoGap, formationGap = 2, 2
+	case g.smallScrollingText:
+		infoGap, formationGap = 1, 1
+		g.sepY = min(g.sepY, firstEnd+infoGap+infoH+formationGap+g.formationH+1)
+	default:
+		spare := max(0, g.sepY-firstEnd-infoH-g.formationH)
+		infoGap = spare / 3
+		formationGap = (spare - infoGap + 1) / 2
+	}
+	g.infoY = firstEnd + infoGap
+	// A board too short for every row keeps the formation clear of the separator instead of the information row.
+	g.formationY = min(g.infoY+infoH+formationGap, g.sepY-1-g.formationH)
+	if !g.compact {
+		g.secondY = g.sepY + 2
+	}
 }
 
 func (g *geometry) infoFace() *font.Face {
