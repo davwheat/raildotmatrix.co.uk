@@ -97,7 +97,8 @@ be readable by everyone.
   line that scrolls behind a prefix.
 - `infotec` is the Infotec landscape DMI, the board GTR stations use: the next train with a service
   information row beneath it, a separator, the 2nd and 3rd trains taking turns on one row, and a large
-  HH:MM:SS clock.
+  HH:MM:SS clock. When every information page fits its row, each page rolls up into the next. If any page has to
+  scroll, the pages take turns with a short gap between them instead.
 
 `worldline` applies to the Daktronics board only.
 
@@ -156,7 +157,8 @@ Disable it to put the main clock beneath the row. Both clocks use the correspond
 "Clock" and "Small Clock" faces in `internal/font/fonts/infotec-clock.yaff` and
 `internal/font/fonts/infotec-small-clock.yaff`; the compact service row beside the clock uses
 `infotec-10x4.yaff`. When a train formation is shown and the clock is beneath the lower service row, that
-row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`.
+row draws its ordinal or platform prefix in `infotec-10x4.yaff` and the rest in `infotec-10x5.yaff`. The first row
+draws the letters of an ordinal, such as the "st" in `1st`, in `infotec-10x4.yaff` too.
 
 `clock_style` selects `normal`, `small-seconds`, or `small` (small everything). The small-seconds
 layout displays HH:MM followed by small seconds with a gap and no second colon. The compact service row
