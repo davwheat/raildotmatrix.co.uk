@@ -361,6 +361,10 @@ export interface DisplayView {
   overrides: PlatformOverride[]
 }
 
+/**
+ * What a board shows. Warnings are only for the selected platforms, so a board for the whole station has none: a
+ * large station nearly always has one active, so its board would never show the trains.
+ */
 export function displayServices(
   state: CISState,
   platforms: string[] | null,
@@ -372,9 +376,7 @@ export function displayServices(
   const selected = selectedPlatforms(platforms)
   const overrides = [...state.overrides.values()].filter(
     override =>
-      (!selected || selected.has(override.platform.toUpperCase())) &&
-      Date.parse(override.activates_at) <= now &&
-      Date.parse(override.expires_at) > now,
+      selected?.has(override.platform.toUpperCase()) && Date.parse(override.activates_at) <= now && Date.parse(override.expires_at) > now,
   )
   const overridden = new Set(overrides.map(override => override.platform.toUpperCase()))
 
@@ -404,7 +406,7 @@ export function nextDisplayBoundary(state: CISState, platforms: string[] | null,
     if (at > now && at < next) next = at
   }
   for (const override of state.overrides.values()) {
-    if (selected && !selected.has(override.platform.toUpperCase())) continue
+    if (!selected?.has(override.platform.toUpperCase())) continue
     consider(override.activates_at)
     consider(override.expires_at)
   }

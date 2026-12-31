@@ -917,7 +917,7 @@ test('hiding terminating trains preserves departures, platform filters and warni
     reason: 'TD',
     source: 'TD',
   })
-  const warned = displayServices(state, null, false, false, now, true)
+  const warned = displayServices(state, ['2'], false, false, now, true)
   assert.equal(warned.overrides.length, 1)
   assert.deepEqual(warned.services, [])
 })
@@ -967,22 +967,53 @@ test('warnings replace only their platform and expire using the client clock', (
     },
   ]
   const state = reduceCIS(null, initial)!
+  const watched = ['2', '3']
   const starts = Date.parse(fixture.window.from)
   const expires = Date.parse('2026-09-13T10:01:00Z')
-  assert.equal(nextDisplayBoundary(state, null, starts - 1), starts)
-  assert.equal(nextDisplayBoundary(state, null, starts), expires)
-  assert.equal(nextDisplayBoundary(state, null, expires), null)
+  assert.equal(nextDisplayBoundary(state, watched, starts - 1), starts)
+  assert.equal(nextDisplayBoundary(state, watched, starts), expires)
+  assert.equal(nextDisplayBoundary(state, watched, expires), null)
   assert.equal(nextDisplayBoundary(state, ['3'], starts - 1), null)
-  const active = displayServices(state, null, false, false, Date.parse(fixture.window.from))
+  const active = displayServices(state, watched, false, false, Date.parse(fixture.window.from))
   assert.deepEqual(
     active.services.map(service => service.id),
     ['other'],
   )
   assert.equal(active.overrides.length, 1)
-  const expired = displayServices(state, null, false, false, Date.parse('2026-09-13T10:01:00Z'))
+  const expired = displayServices(state, watched, false, false, Date.parse('2026-09-13T10:01:00Z'))
   assert.equal(expired.services.length, 2)
   assert.equal(expired.overrides.length, 0)
   assert.equal(displayServices(state, ['3'], false, false, Date.parse(fixture.window.from)).overrides.length, 0)
+})
+
+test('warnings are not shown without a platform selected', () => {
+  const initial = snapshot()
+  const starts = Date.parse(initial.window.from)
+  initial.overrides = [
+    {
+      id: 'warning',
+      kind: 'stand_clear',
+      station: initial.station,
+      platform: '2',
+      movement_id: null,
+      activates_at: initial.window.from,
+      expires_at: '2026-09-13T10:01:00Z',
+      reason: 'TD',
+      source: 'TD',
+    },
+  ]
+  const state = reduceCIS(null, initial)!
+  for (const platforms of [null, []]) {
+    const view = displayServices(state, platforms, false, false, starts)
+    assert.deepEqual(view.overrides, [])
+    assert.deepEqual(
+      view.services.map(service => service.id),
+      initial.ordering,
+      'the train at the platform with the warning is kept',
+    )
+    assert.equal(nextDisplayBoundary(state, platforms, starts - 1), null, "a warning that isn't shown schedules nothing")
+    assert.equal(nextDisplayBoundary(state, platforms, starts), null)
+  }
 })
 
 test('reported arrivals use the supplied display time and schedule a single boundary', () => {

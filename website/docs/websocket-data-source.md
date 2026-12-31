@@ -44,7 +44,8 @@ on stale trains indefinitely. The digest covers the epoch, revision, held moveme
 All three station display styles use server ordering, including Darwin TrainOrder. Movement IDs preserve separate visits by the same RID. These
 departure displays select passenger departures from the full movement feed. Passing/non-public TD warnings are displayed using platform
 overrides, independently of passenger rows. An override replaces its platform's train details until explicitly removed or expired; other
-platforms retain their services. The server owns departure removal, including SMART/TD evidence and the Darwin actual-departure fallback.
+platforms retain their services. A board with no platform selected shows no warnings and keeps every platform's trains, because a large station
+nearly always has a warning in force. The server owns departure removal, including SMART/TD evidence and the Darwin actual-departure fallback.
 
 A board watching some platforms widens them as the service's own filter does, from the `subdivisions` of `GET /v1/platforms?crs=`: a platform
 used whole on some days and in parts on others, such as Birmingham New Street's 4, is the parts 4A and 4B. A board for 4A then also shows trains
