@@ -319,8 +319,16 @@ func service(movement *Movement, legacyNames bool, now time.Time) model.Service 
 	if len(s.Coaches) > 0 {
 		s.Length = len(s.Coaches)
 	}
-	if through := lengthRunningThrough(s.Length, s.CallPoints, movement, advertised); through > 0 {
-		s.CallPoints[len(s.CallPoints)-1].Length = through
+	if through, known := lengthRunningThrough(s.Length, s.CallPoints, movement, advertised); known {
+		last := &s.CallPoints[len(s.CallPoints)-1]
+		switch last.Length {
+		case 0:
+			last.Length = through
+		case through:
+		default:
+			// Either count can be the wrong one, and passengers are better off with no number than a wrong one.
+			last.Length = 0
+		}
 	}
 	if s.TerminatesHere {
 		s.Destinations = []model.Location{{Name: terminatesHereName}}
@@ -652,32 +660,33 @@ func leftBehind(call *Call) []model.Portion {
 	return []model.Portion{{Length: int(derefInt(detached.Coaches)), Position: trainEnd(detached.Position)}}
 }
 
-// lengthRunningThrough is how many of a train's coaches reach its last call, or 0 when that can't be worked out.
-// Darwin's own length there can be wrong for a train that leaves coaches behind more than once. Only coaches left
-// behind are counted, because a service that joins or divides off can change the length in ways the feed omits.
-func lengthRunningThrough(length int, calls []model.CallPoint, movement *Movement, advertised journey) int {
+// lengthRunningThrough is how many of a train's coaches reach its last call, going by those that it leaves behind,
+// and whether that can be worked out. It checks Darwin's own length there, which can be wrong, as this can when the
+// feed doesn't mention coaches that leave. A service that joins or divides off can change the length in ways the
+// feed omits, so a train with one isn't checked.
+func lengthRunningThrough(length int, calls []model.CallPoint, movement *Movement, advertised journey) (through int, known bool) {
 	changesTrain := func(portion Portion) bool { return portion.Category != "NP" }
 	if length == 0 || slices.ContainsFunc(movement.Portions, changesTrain) || len(advertised.linked) > 0 {
-		return 0
+		return 0, false
 	}
 	for i := range advertised.calls {
 		if change := advertised.calls[i].FormationChange; change != nil && change.Attached != nil {
-			return 0
+			return 0, false
 		}
 	}
 	remaining := length
 	for _, call := range calls {
 		for _, left := range call.Divides {
 			if left.Length == 0 {
-				return 0
+				return 0, false
 			}
 			remaining -= left.Length
 		}
 	}
 	if remaining == length {
-		return 0
+		return 0, false
 	}
-	return max(0, remaining)
+	return max(0, remaining), true
 }
 
 // trainEnd is an end of a train that the board has a name for, or empty.

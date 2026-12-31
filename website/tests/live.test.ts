@@ -734,7 +734,7 @@ test('coaches left behind are a portion that goes no further', () => {
   assert.equal(displayServices(reduceCIS(null, message)!, null, false, false).services[0].passengerCallPoints[0].associations.length, 0)
 })
 
-test('the coaches that run through are those not left behind', () => {
+test('the count of coaches that run through is left out when the feed disagrees', () => {
   // Darwin gives 2 coaches beyond the first division of this 8-coach train, though units of 2 and then 3 coaches
   // are what it leaves behind.
   const lengthAtTerminus = (edit: (movement: FeedMovement) => void = () => {}) => {
@@ -753,16 +753,30 @@ test('the coaches that run through are those not left behind', () => {
     edit(movement)
     return displayServices(reduceCIS(null, message)!, null, false, false).services[0].passengerCallPoints.at(-1)!.length
   }
-  assert.equal(lengthAtTerminus(), 3)
+  assert.equal(lengthAtTerminus(), null, "Darwin's count disagrees")
+  assert.equal(
+    lengthAtTerminus(movement => (movement.calling_points[2].coach_count = 3)),
+    3,
+    "Darwin's count agrees",
+  )
+  assert.equal(
+    lengthAtTerminus(movement => (movement.calling_points[2].coach_count = null)),
+    3,
+    'Darwin gives no count',
+  )
   assert.equal(
     lengthAtTerminus(movement => (movement.portions = [feedPortion(movement, { category: 'NP' })])),
-    3,
+    null,
     'the train has a next working',
+  )
+  assert.equal(
+    lengthAtTerminus(movement => (movement.coach_count = 5)),
+    null,
+    'more are left behind than the train has',
   )
   const unchanged: [string, (movement: FeedMovement) => void][] = [
     ["the train's length is unknown", movement => (movement.coach_count = null)],
     ['the coaches left behind are uncounted', movement => (movement.calling_points[1].formation_change!.detached!.coaches = null)],
-    ['more are left behind than the train has', movement => (movement.coach_count = 5)],
     ['coaches join on the way', movement => (movement.calling_points[1].formation_change!.attached = { coaches: 4, position: null })],
     ['another service joins or divides', movement => (movement.portions = [feedPortion(movement, { category: 'JJ' })])],
     [

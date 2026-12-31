@@ -53,7 +53,11 @@ class LiveService extends Service {
     })
     if (!this.terminatesHere) this.destinations = endpoints(frontToRear(advertisedDestinations(movement, journey), this.passengerCallPoints))
     const through = lengthRunningThrough(this, movement, journey)
-    if (through) this.passengerCallPoints[this.passengerCallPoints.length - 1].length = through
+    if (through !== null) {
+      const last = this.passengerCallPoints[this.passengerCallPoints.length - 1]
+      // Either count can be the wrong one, and passengers are better off with no number than a wrong one.
+      last.length = !last.length || last.length === through ? through || null : null
+    }
   }
 
   get cancelReason() {
@@ -291,9 +295,10 @@ function divisions(call: Call, portions: Portion[], movement: Movement, legacyNa
 }
 
 /**
- * How many of a train's coaches reach its last call, or null when that can't be worked out. Darwin's own length
- * there can be wrong for a train that leaves coaches behind more than once. Only coaches left behind are counted,
- * because a service that joins or divides off can change the length in ways the feed omits.
+ * How many of a train's coaches reach its last call, going by those that it leaves behind, or null when that can't
+ * be worked out. It checks Darwin's own length there, which can be wrong, as this can when the feed doesn't mention
+ * coaches that leave. A service that joins or divides off can change the length in ways the feed omits, so a train
+ * with one isn't checked.
  */
 function lengthRunningThrough(service: IMyTrainService, movement: Movement, journey: Journey): number | null {
   if (!service.length || journey.linked.length || movement.portions.some(portion => portion.category !== 'NP')) return null
@@ -301,7 +306,7 @@ function lengthRunningThrough(service: IMyTrainService, movement: Movement, jour
   const left = service.passengerCallPoints.flatMap(point => point.associations.map(association => association.service?.length))
   if (!left.length || !left.every(coaches => !!coaches)) return null
   const remaining = left.reduce<number>((length, coaches) => length - (coaches ?? 0), service.length)
-  return remaining > 0 ? remaining : null
+  return Math.max(0, remaining)
 }
 
 function portionService(portion: Portion, calls: Call[], movement: Movement, legacyNames: boolean, now: number): IMyTrainService {

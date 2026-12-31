@@ -310,7 +310,7 @@ func TestJoinedTrainsDivisionsAndLinksAreFollowed(t *testing.T) {
 	}
 }
 
-func TestCoachesThatRunThroughAreThoseNotLeftBehind(t *testing.T) {
+func TestCountOfCoachesThatRunThroughIsLeftOutWhenTheFeedDisagrees(t *testing.T) {
 	// Darwin gives 2 coaches beyond the first division of this 8-coach train, though units of 2 and then 3
 	// coaches are what it leaves behind.
 	fixture := func() (*Snapshot, *Movement) {
@@ -331,11 +331,13 @@ func TestCoachesThatRunThroughAreThoseNotLeftBehind(t *testing.T) {
 		change func(movement *Movement)
 		want   int
 	}{
-		{"every change is known", func(*Movement) {}, 3},
-		{"the train has a next working", func(m *Movement) { m.Portions = []Portion{{Category: "NP"}} }, 3},
+		{"Darwin's count disagrees", func(*Movement) {}, 0},
+		{"Darwin's count agrees", func(m *Movement) { m.CallingPoints[2].CoachCount = ptr(int32(3)) }, 3},
+		{"Darwin gives no count", func(m *Movement) { m.CallingPoints[2].CoachCount = nil }, 3},
+		{"the train has a next working", func(m *Movement) { m.Portions = []Portion{{Category: "NP"}} }, 0},
 		{"the train's length is unknown", func(m *Movement) { m.CoachCount = nil }, 2},
 		{"the coaches left behind are uncounted", func(m *Movement) { m.CallingPoints[1].FormationChange.Detached.Coaches = nil }, 2},
-		{"more are left behind than the train has", func(m *Movement) { m.CoachCount = ptr(int32(5)) }, 2},
+		{"more are left behind than the train has", func(m *Movement) { m.CoachCount = ptr(int32(5)) }, 0},
 		{"coaches join on the way", func(m *Movement) {
 			m.CallingPoints[1].FormationChange.Attached = &FormationPart{Coaches: ptr(int32(4))}
 		}, 2},
