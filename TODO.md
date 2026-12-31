@@ -97,6 +97,9 @@ that the module uses SPI, which the reporter wasn't sure about, and check that t
 
 ### Checked, no change needed
 
-- **`1J15` from Birmingham International on November 7, 2026:** the labels were correct. The train reverses at Shrewsbury,
-  so the front 2 coaches from Birmingham are the ones for Pwllheli.
+- **`1J15` from Birmingham International on November 7, 2026:** the board said that the front 2 coaches were for
+  Pwllheli. The reporter says that Birmingham New Street's TIGER page also put the Pwllheli part at the front. The board
+  worked this out from the reversal at Shrewsbury and the usual rule that a train leaves its rear coaches behind. Darwin
+  doesn't say which end it is. The unit allocation can't confirm it, because it shows a different train from Shrewsbury
+  that day.
 - **"Calling at:" fade-in on the Infotec board:** already fixed in `eb724d6`.
