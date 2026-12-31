@@ -132,21 +132,16 @@ func newGeometry(w, h int, prefix board.RowPrefix) geometry {
 	// The grid gap is 36 px at 7.17 px per dot.
 	gap := 5
 	g := geometry{w: w, h: h, ch: ch, full: board.Clip{X1: w, Y1: h}}
-	x := 0
-	column := func(width int) int {
-		at := x
-		x += width + gap
-		return at
-	}
 	g.prefixW = 3 * ch
 	if prefix == board.PrefixPlatforms {
 		g.prefixW = board.PlatformWidth(text)
 	}
-	column(g.prefixW)
-	g.stdX = column(9 * ch / 2)
+	// The real board starts the time closer to the prefix than the web's grid does, but keeps the destination in
+	// its grid column.
+	g.stdX = g.prefixW + 2
 	g.colonCell = 2
 	g.timeW = 4*ch + g.colonCell
-	g.destX = x
+	g.destX = g.prefixW + 9*ch/2 + 2*gap
 	g.infoDestX = g.destX
 	g.destW = w - g.destX - gap - 19*ch/2
 

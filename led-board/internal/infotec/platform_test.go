@@ -12,7 +12,7 @@ import (
 )
 
 func TestRowPrefixColumn(t *testing.T) {
-	const gap = 5
+	const gap = 2
 	ordinals := newGeometry(testW, testH, board.PrefixOrdinals)
 	platforms := newGeometry(testW, testH, board.PrefixPlatforms)
 	if ordinals.prefixW != 3*ordinals.ch || ordinals.stdX != ordinals.prefixW+gap {
@@ -20,6 +20,17 @@ func TestRowPrefixColumn(t *testing.T) {
 	}
 	if platforms.prefixW < font.InfotecRegular.Width("Pl 10A") || platforms.stdX != platforms.prefixW+gap {
 		t.Errorf("platform prefix width %d, time at %d", platforms.prefixW, platforms.stdX)
+	}
+	if ordinals.stdX != 20 || ordinals.destX != 55 {
+		t.Errorf("time at %d and destination at %d, want 20 and 55", ordinals.stdX, ordinals.destX)
+	}
+	for _, tc := range []struct {
+		g      geometry
+		prefix string
+	}{{ordinals, "2nd"}, {ordinals, "6th"}, {platforms, "Pl 10A"}} {
+		if blank := tc.g.stdX - font.InfotecRegular.Width(tc.prefix); blank < 3 {
+			t.Errorf("%q ends %d dots before the time", tc.prefix, blank)
+		}
 	}
 	if platforms.destW != ordinals.destW+ordinals.prefixW-platforms.prefixW {
 		t.Errorf("destination width %d; row must reserve only one prefix column", platforms.destW)
