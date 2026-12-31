@@ -1,10 +1,12 @@
-//go:build linux && arm64 && cgo
+//go:build linux && (arm64 || arm) && cgo
 
 package matrix
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../third_party/rpi-rgb-led-matrix/include
-#cgo LDFLAGS: -L${SRCDIR}/../../build/lib -lrgbmatrix -lstdc++ -lm -lpthread -lrt
+#cgo arm64 LDFLAGS: -L${SRCDIR}/../../build/lib
+#cgo arm LDFLAGS: -L${SRCDIR}/../../build/armv6/lib
+#cgo LDFLAGS: -lrgbmatrix -lstdc++ -lm -lpthread -lrt
 
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"unsafe"
 
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/frame"
@@ -66,7 +69,7 @@ func Open(o *Options) (frame.Display, error) {
 	opts.show_refresh_rate = C.bool(o.ShowRefreshRate)
 	opts.led_rgb_sequence = sequence
 	opts.limit_refresh_rate_hz = C.int(o.LimitRefreshRateHz)
-	opts.disable_busy_waiting = C.bool(o.DisableBusyWaiting)
+	opts.disable_busy_waiting = C.bool(o.sleepsBetweenRefreshes(runtime.NumCPU()))
 
 	rt.gpio_slowdown = C.int(o.GPIOSlowdown)
 	// The C shim only copies non-zero fields over the library defaults, and

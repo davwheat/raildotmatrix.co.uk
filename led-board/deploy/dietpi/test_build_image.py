@@ -109,6 +109,18 @@ class ImageTest(unittest.TestCase):
             build_image(self.base, self.board, self.output, self.board, self.manifest)
         self.assertFalse(self.output.exists())
 
+    def test_the_first_pi_image_takes_only_32_bit_binaries(self):
+        armv6 = self.root / "board-armv6"
+        armv6.write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\x28\x00" + b"test payload")
+        with self.assertRaisesRegex(ValueError, "64-bit"):
+            build_image(self.base, armv6, self.output, armv6, self.manifest)
+        self.manifest.write_text('{"schema": 1, "variant": "rpi1"}\n')
+        with self.assertRaisesRegex(ValueError, "32-bit"):
+            build_image(self.base, self.board, self.output, armv6, self.manifest)
+        self.assertFalse(self.output.exists())
+        build_image(self.base, armv6, self.output, armv6, self.manifest)
+        self.assertEqual(self.read_boot("raildotmatrix/board"), armv6.read_bytes())
+
     def test_rejects_truncated_partition(self):
         with self.base.open("r+b") as target:
             target.truncate(self.offset + 512)

@@ -1,6 +1,6 @@
 # Build and deploy
 
-The board runs on a 64-bit Raspberry Pi; it was developed on a Pi Zero 2 W. You
+The board runs on any Raspberry Pi except the Pi 2 v1.1; it was developed on a Pi Zero 2 W. You
 build it on another machine: Go cross-compiles the Go code, and Zig acts as the
 C and C++ cross compiler for the `rpi-rgb-led-matrix` library and for cgo. The
 build is tested on macOS, and uses nothing but Go, Zig, and Just.
@@ -19,7 +19,8 @@ build is tested on macOS, and uses nothing but Go, Zig, and Just.
   git submodule update --init third_party/rpi-rgb-led-matrix
   ```
 
-- A 64-bit Raspberry Pi OS (or another arm64 Debian) on the Pi, which you can
+- A 64-bit Raspberry Pi OS (or another arm64 Debian) on the Pi, or a 32-bit one on
+  a [first-generation Pi](#build-for-a-first-generation-pi), which you can
   reach over SSH as a user with passwordless `sudo`. The first user that
   Raspberry Pi Imager creates has it.
 
@@ -31,18 +32,34 @@ glibc, for example `aarch64-linux-gnu.2.36` for Debian 12:
 just ZIG_TARGET=aarch64-linux-gnu.2.36 deploy
 ```
 
+### Build for a first-generation Pi
+
+The Pi 1, Zero and Zero W have a 32-bit ARMv6 processor. To build for one, add `ARCH=armv6` to any recipe. The
+binaries go in `build/armv6`:
+
+```sh
+just ARCH=armv6 board manager
+```
+
+These Pis have one slow core. On them, the board always sleeps between panel refreshes, as if
+`led.no_busy_waiting` were on, because busy waiting would stop everything else from running. Expect LED panels to
+flicker more than on a Pi with four cores. An SSD1322 OLED refreshes itself, so it isn't affected. Neither display has
+been tested on a first-generation Pi.
+
 ## DietPi SD card image
 
 The [DietPi image workflow](https://github.com/davwheat/raildotmatrix.co.uk/actions/workflows/dietpi-image.yml)
-builds two flashable 64-bit images when LED board files change on a push or pull request. It can also be run
+builds three flashable images when LED board files change on a push or pull request. It can also be run
 manually with **Run workflow**. Each image is built from a different DietPi Debian 13 (Trixie) base:
 
 | Artifact                            | DietPi base      | Raspberry Pi models                           |
 |-------------------------------------|------------------|-----------------------------------------------|
 | `raildotmatrix-dietpi-rpi234-arm64` | **RPi234 ARMv8** | Pi Zero 2 W, Pi 2 v1.2, Pi 3, Pi 4 and Pi 400 |
 | `raildotmatrix-dietpi-rpi5-arm64`   | **RPi5 ARMv8**   | Pi 5 and Pi 500                               |
+| `raildotmatrix-dietpi-rpi1-armv6`   | **RPi1 ARMv6**   | Pi Zero, Zero W and Pi 1                      |
 
-The original Pi Zero/Zero W and Pi 2 v1.1 need different images and aren't supported.
+Every image supports LED panels and an SSD1322 OLED. The Pi 2 v1.1 isn't supported. The Pi 1 and the Zero without
+Wi-Fi need a USB network adapter.
 
 Download the artifact for your Pi from a successful run and extract the ZIP. It contains an `.img.xz`, its
 SHA-256 checksum, a build information file with the source commit and base-image checksum, and flashing
@@ -50,7 +67,7 @@ instructions. The build information file is named after the artifact, for exampl
 `raildotmatrix-dietpi-rpi5-arm64-build-info.txt`. Artifacts are retained for 14 days.
 
 Publishing a GitHub Release (including a pre-release) also runs the workflow against that release's tag.
-Once both image builds succeed, it attaches each image's `.img.xz`, SHA-256 checksum and build information file,
+Once every image build succeeds, it attaches each image's `.img.xz`, SHA-256 checksum and build information file,
 plus one `README.txt`, to the release as downloadable assets. Draft releases start the build when published.
 The workflow must be present in the tagged commit. If an upload fails, rerun the failed job; matching assets
 are replaced.
@@ -140,7 +157,7 @@ journalctl -u departure-board -u departure-board-manager -f
 systemctl restart departure-board
 ```
 
-CI cross-compiles the board with Zig for glibc 2.41 and the Go web manager for ARM64. It verifies the
+CI cross-compiles the board with Zig for glibc 2.41 and the Go web manager, for ARM64 and ARMv6. It verifies the
 DietPi download against its published checksum, adds the SD-card config, and installs NetworkManager,
 Avahi, DNS/DHCP support and the binaries inside the image. All setup dependencies are present before
 flashing. DietPi's interactive first-run networking is disabled for this appliance; its filesystem
@@ -150,16 +167,17 @@ panel's PWM hardware. Each device generates its own machine identity and SSH hos
 To build locally, use Linux with Python 3.11+, `mtools`, `xz`, `e2fsprogs` and `util-linux`, plus the
 build tools above. An x86 Linux host also needs `qemu-user-static` and enabled `qemu-aarch64` binfmt
 support. Download and checksum-verify `DietPi_RPi234-ARMv8-Trixie.img.xz`, extract it, then run the
-following commands. For a Pi 5 or Pi 500, use `DietPi_RPi5-ARMv8-Trixie.img.xz` instead.
+following commands. For a Pi 5 or Pi 500, use `DietPi_RPi5-ARMv8-Trixie.img.xz` instead. For a Pi 1, Zero or Zero W,
+use `DietPi_RPi1-ARMv6-Trixie.img.xz`, the binaries in `build/armv6`, `manifest-rpi1.json` and `qemu-arm`.
 
 ```sh
-just ZIG_TARGET=aarch64-linux-gnu.2.41 board
-just manager
+just release-assets
 python3 -B -m unittest discover -s deploy/dietpi -p 'test_*.py' -v
 python3 deploy/dietpi/build_image.py \
   --base-image /path/to/DietPi_RPi234-ARMv8-Trixie.img \
   --board build/board \
   --manager build/manage \
+  --manifest build/release/manifest-rpi234.json \
   --output build/raildotmatrix-dietpi.img
 sudo deploy/dietpi/prepare-image.sh build/raildotmatrix-dietpi.img
 xz -T2 build/raildotmatrix-dietpi.img
@@ -294,7 +312,7 @@ It accepts the same `-led-*` flags as the library's own examples, such as
 
 ## Checking the code off the Pi
 
-The matrix driver only compiles for `linux/arm64` with cgo. Elsewhere, the
+The matrix driver only compiles for `linux/arm64` and `linux/arm` with cgo. Elsewhere, the
 package falls back to a stub whose `Open` returns an error, so `go vet` and
 `go test` work natively:
 

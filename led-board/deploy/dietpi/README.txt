@@ -1,10 +1,14 @@
 Raildotmatrix departure board
 ============================
 
-Supports Raspberry Pi Zero 2 W, Pi 2 v1.2, Pi 3, Pi 4, Pi 400, Pi 5 and
-Pi 500 with a HUB75 LED matrix. For a Pi 5 or Pi 500, use the rpi5 image.
-For other models, use the rpi234 image. The original Pi Zero/Zero W is not
-supported.
+Each image drives a HUB75 LED matrix or an SSD1322 OLED. Choose the image
+for your Raspberry Pi:
+
+- rpi1: Pi Zero, Zero W and Pi 1. LED panels might flicker on these.
+- rpi234: Pi Zero 2 W, Pi 2 v1.2, Pi 3, Pi 4 and Pi 400
+- rpi5: Pi 5 and Pi 500
+
+The Pi 2 v1.1 is not supported.
 
 Flash the .img.xz using Raspberry Pi Imager (Use custom) or balenaEtcher.
 Skip Imager's OS customisation. Before first boot, set your console/SSH

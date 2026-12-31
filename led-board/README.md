@@ -271,8 +271,9 @@ layouts are the same, in the module's own colour and 16 shades.
 
 This output follows the controller's datasheet but hasn't been tested on a real module.
 
-You need a 64-bit Raspberry Pi, such as a Pi 3B, with a 64-bit OS. The board doesn't run on a 32-bit OS. The
-[DietPi image](docs/build.md#dietpi-sd-card-image) for the Pi 3 is 64-bit.
+The [DietPi images](docs/build.md#dietpi-sd-card-image) support the OLED on every Pi that they run on. If you install
+the board yourself, use a 64-bit OS, or
+[build it for a first-generation Pi](docs/build.md#build-for-a-first-generation-pi), such as the Zero W.
 
 ### Set the module to 4-wire SPI
 

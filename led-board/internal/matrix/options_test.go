@@ -100,3 +100,16 @@ func TestCorrectSequenceRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestOneCoreIsNeverBusyWaiting(t *testing.T) {
+	for _, tt := range []struct {
+		disabled bool
+		cores    int
+		want     bool
+	}{{false, 4, false}, {true, 4, true}, {false, 1, true}, {true, 1, true}} {
+		o := &Options{DisableBusyWaiting: tt.disabled}
+		if got := o.sleepsBetweenRefreshes(tt.cores); got != tt.want {
+			t.Errorf("disabled %v on %d cores: sleeps = %v, want %v", tt.disabled, tt.cores, got, tt.want)
+		}
+	}
+}

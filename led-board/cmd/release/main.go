@@ -5,7 +5,8 @@
 //	go run ./cmd/release keygen
 //
 // Each binary becomes its own .xz asset, and the other managed files share system-files.tar.xz, so a board downloads
-// only the assets that contain files it needs. Run it from led-board, after just board and just manager.
+// only the assets that contain files it needs. Run it from led-board, after building the board and manager for each
+// architecture.
 package main
 
 import (
@@ -53,6 +54,16 @@ func main() {
 
 type entry struct{ mode, source, path string }
 
+// architectures maps the image variants that don't run the 64-bit binaries in build/ to the folder within it that has
+// theirs.
+var architectures = map[string]string{"rpi1": "armv6"}
+
+// binary reports whether the file is built for each architecture. The variants share every other file.
+func (e entry) binary() bool { return strings.HasPrefix(e.source, "build/") }
+
+// member is the file's name in the archive that the variants share.
+func (e entry) member() string { return strings.TrimPrefix(e.path, "/") }
+
 func readList(name string) ([]string, error) {
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -99,7 +110,7 @@ func build(args []string) error {
 	buildNumber := fs.Int("build", 0, "build number: the number of commits up to the source commit")
 	channel := fs.String("channel", update.Development, "stable, prerelease or development")
 	suffix := fs.String("suffix", "", "added to each asset name, so that development builds don't replace each other's assets")
-	variants := fs.String("variants", "rpi234,rpi5", "image variants to write manifests for")
+	variants := fs.String("variants", "rpi234,rpi5,rpi1", "image variants to write manifests for")
 	out := fs.String("out", "build/release", "output directory")
 	fs.Parse(args)
 	if *versionName == "" || *commit == "" || *buildNumber <= 0 {
@@ -121,43 +132,63 @@ func build(args []string) error {
 	}
 	m := update.Manifest{
 		Schema: 1, Version: *versionName, Commit: *commit, Build: *buildNumber, Channel: *channel,
-		Packages: required, Assets: map[string]update.Asset{},
+		Packages: required,
 	}
+	assets := map[string]update.Asset{}
 	systemName := "system-files" + *suffix + ".tar.xz"
 	var system bytes.Buffer
 	tw := tar.NewWriter(&system)
 	for _, e := range entries {
+		if e.binary() {
+			continue
+		}
 		data, err := os.ReadFile(e.source)
 		if err != nil {
 			return err
 		}
-		f := update.File{Path: e.path, Mode: e.mode, SHA256: hash(data)}
-		if strings.HasPrefix(e.source, "build/") {
-			f.Asset = filepath.Base(e.source) + *suffix + ".xz"
-			if err := writeAsset(*out, f.Asset, data, m.Assets); err != nil {
-				return err
-			}
-		} else {
-			f.Asset, f.Member = systemName, strings.TrimPrefix(e.path, "/")
-			// A fixed owner, mode and time keep the archive identical between builds of the same files.
-			h := &tar.Header{Name: f.Member, Mode: 0644, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
-			if err := tw.WriteHeader(h); err != nil {
-				return err
-			}
-			if _, err := tw.Write(data); err != nil {
-				return err
-			}
+		// A fixed owner, mode and time keep the archive identical between builds of the same files.
+		h := &tar.Header{Name: e.member(), Mode: 0644, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
 		}
-		m.Files = append(m.Files, f)
+		if _, err := tw.Write(data); err != nil {
+			return err
+		}
 	}
 	if err := tw.Close(); err != nil {
 		return err
 	}
-	if err := writeAsset(*out, systemName, system.Bytes(), m.Assets); err != nil {
+	if err := writeAsset(*out, systemName, system.Bytes(), assets); err != nil {
 		return err
 	}
 	for _, variant := range strings.Split(*variants, ",") {
-		m.Variant = variant
+		m.Variant, m.Files, m.Assets = variant, nil, map[string]update.Asset{}
+		for _, e := range entries {
+			f := update.File{Path: e.path, Mode: e.mode, Asset: systemName}
+			source := e.source
+			if e.binary() {
+				f.Asset = filepath.Base(source)
+				if arch := architectures[variant]; arch != "" {
+					source = filepath.Join("build", arch, f.Asset)
+					f.Asset += "-" + arch
+				}
+				f.Asset += *suffix + ".xz"
+			} else {
+				f.Member = e.member()
+			}
+			data, err := os.ReadFile(source)
+			if err != nil {
+				return err
+			}
+			f.SHA256 = hash(data)
+			if _, written := assets[f.Asset]; !written {
+				if err := writeAsset(*out, f.Asset, data, assets); err != nil {
+					return err
+				}
+			}
+			m.Assets[f.Asset] = assets[f.Asset]
+			m.Files = append(m.Files, f)
+		}
 		data, err := json.MarshalIndent(m, "", "  ")
 		if err != nil {
 			return err

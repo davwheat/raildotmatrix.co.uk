@@ -64,6 +64,9 @@ jobs:
         run: |
           just ZIG_TARGET=aarch64-linux-gnu.2.41 board
           just manager
+          just ARCH=armv6 ZIG_TARGET=arm-linux-gnueabihf.2.41 board
+          # Reuses the previews that the first manager embedded, which take longest to build.
+          just --no-deps ARCH=armv6 manager
 
       - name: Pack update assets
         env:
@@ -90,6 +93,8 @@ jobs:
           path: |
             led-board/build/board
             led-board/build/manage
+            led-board/build/armv6/board
+            led-board/build/armv6/manage
           if-no-files-found: error
           retention-days: 14
 
@@ -112,19 +117,34 @@ jobs:
       matrix:
         include:
           - name: Raspberry Pi Zero 2 W / 2 / 3 / 4 (64-bit)
-            dietpi: RPi234
+            dietpi: RPi234-ARMv8
             variant: rpi234
+            arch: arm64
+            binaries: build
+            qemu: aarch64
           # DietPi ships the Pi 5 kernel only in its separate RPi5 image.
           - name: Raspberry Pi 5 / 500 (64-bit)
-            dietpi: RPi5
+            dietpi: RPi5-ARMv8
             variant: rpi5
+            arch: arm64
+            binaries: build
+            qemu: aarch64
+          - name: Raspberry Pi Zero / Zero W / 1 (32-bit)
+            dietpi: RPi1-ARMv6
+            variant: rpi1
+            arch: armv6
+            binaries: build/armv6
+            qemu: arm
+            # Emulating the Pi's own processor makes the image checks fail on instructions that it doesn't have.
+            qemu_cpu: arm1176
     defaults:
       run:
         working-directory: led-board
     env:
-      DIETPI_IMAGE: DietPi_${{ matrix.dietpi }}-ARMv8-Trixie.img
-      ARTIFACT: raildotmatrix-dietpi-${{ matrix.variant }}-arm64
-      OUTPUT_IMAGE: raildotmatrix-dietpi-${{ matrix.variant }}-arm64.img
+      DIETPI_IMAGE: DietPi_${{ matrix.dietpi }}-Trixie.img
+      ARTIFACT: raildotmatrix-dietpi-${{ matrix.variant }}-${{ matrix.arch }}
+      OUTPUT_IMAGE: raildotmatrix-dietpi-${{ matrix.variant }}-${{ matrix.arch }}.img
+      BINARIES: ${{ matrix.binaries }}
 
     steps:
       - name: Checkout code
@@ -158,12 +178,12 @@ jobs:
         run: |
           python3 deploy/dietpi/build_image.py \
             --base-image "build/dietpi/base/$DIETPI_IMAGE" \
-            --board build/board \
-            --manager build/manage \
+            --board "$BINARIES/board" \
+            --manager "$BINARIES/manage" \
             --manifest "build/release/manifest-${{ matrix.variant }}.json" \
             --output "build/dietpi/$OUTPUT_IMAGE"
-          sudo update-binfmts --enable qemu-aarch64
-          sudo deploy/dietpi/prepare-image.sh "build/dietpi/$OUTPUT_IMAGE"
+          sudo update-binfmts --enable qemu-${{ matrix.qemu }}
+          sudo ${{ matrix.qemu_cpu && format('QEMU_CPU={0}', matrix.qemu_cpu) }} deploy/dietpi/prepare-image.sh "build/dietpi/$OUTPUT_IMAGE"
           xz -T2 -6 "build/dietpi/$OUTPUT_IMAGE"
           mv "build/dietpi/$OUTPUT_IMAGE.xz" build/dietpi/artifacts/
           cp deploy/dietpi/README.txt build/dietpi/artifacts/README.txt
@@ -172,8 +192,8 @@ jobs:
             printf 'DietPi base image SHA-256:\n'
             cat "build/dietpi/base/$DIETPI_IMAGE.xz.sha256"
             printf 'Board binary SHA-256:\n'
-            sha256sum build/board
-            sha256sum build/manage
+            sha256sum "$BINARIES/board"
+            sha256sum "$BINARIES/manage"
           } > "build/dietpi/artifacts/$ARTIFACT-build-info.txt"
           cd build/dietpi/artifacts
           sha256sum "$OUTPUT_IMAGE.xz" > "$OUTPUT_IMAGE.xz.sha256"
@@ -214,7 +234,7 @@ jobs:
       - name: Download the images built from the release tag
         uses: actions/download-artifact@v8
         with:
-          pattern: raildotmatrix-dietpi-*-arm64
+          pattern: raildotmatrix-dietpi-*
           path: artifacts
           # Every image ships the same README.txt, so merging leaves one copy.
           merge-multiple: true
