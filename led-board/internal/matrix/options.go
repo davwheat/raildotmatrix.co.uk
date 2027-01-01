@@ -65,6 +65,12 @@ type Options struct {
 	DisableBusyWaiting bool `mapstructure:"no_busy_waiting"`
 }
 
+// sleepsBetweenRefreshes reports whether the refresh thread gives up the processor between refreshes. The thread has
+// the highest real-time priority, so on a Pi with one core, busy waiting would stop everything else from running.
+func (o *Options) sleepsBetweenRefreshes(cores int) bool {
+	return o.DisableBusyWaiting || cores == 1
+}
+
 // Default returns the configuration the boards are laid out for: two chained
 // 128x64 panels, 256x64 dots in all, on the "regular" wiring.
 func Default() *Options {

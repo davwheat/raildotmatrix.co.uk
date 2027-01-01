@@ -26,7 +26,8 @@ back sooner.
 
 `cmd/release` packs each build into these assets:
 
-- `board.xz` and `manage.xz`: the two binaries, shared by every image variant.
+- `board.xz` and `manage.xz`: the two 64-bit binaries. `board-armv6.xz` and `manage-armv6.xz` are the ones for
+  the `rpi1` image.
 - `system-files.tar.xz`: every other managed file.
 - `manifest-VARIANT.json`: the version, commit, build number and channel, the Debian packages the build
   needs, and each managed file's path, mode, SHA-256 and asset.
@@ -100,7 +101,7 @@ check updates signed with the new one, so they need reflashing or `just bootstra
 ## Development builds in CI
 
 The `dev-release` job in `.github/workflows/dietpi-image.yml` runs for each push to `main` that changes
-the board, after the tests and both images have built. It calls
+the board, after the tests and every image have built. It calls
 [`deploy/dietpi/publish-dev-release.sh`](../deploy/dietpi/publish-dev-release.sh), which does the
 following:
 

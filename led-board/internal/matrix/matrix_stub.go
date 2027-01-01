@@ -1,4 +1,4 @@
-//go:build !(linux && arm64 && cgo)
+//go:build !(linux && (arm64 || arm) && cgo)
 
 package matrix
 
@@ -9,7 +9,7 @@ import (
 )
 
 // ErrUnsupported is returned by Open on platforms without the LED driver.
-var ErrUnsupported = errors.New("matrix: LED panels are only available on linux/arm64 builds with cgo")
+var ErrUnsupported = errors.New("matrix: LED panels are only available on linux/arm64 and linux/arm builds with cgo")
 
 // Open always fails on this platform. Use windowdisplay or pngdisplay to
 // inspect rendering.

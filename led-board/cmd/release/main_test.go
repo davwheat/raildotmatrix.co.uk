@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/davwheat/raildotmatrix.co.uk/led-board/internal/update"
@@ -17,6 +18,9 @@ func TestBuildPacksEveryManagedFile(t *testing.T) {
 	os.MkdirAll("build", 0755)
 	os.WriteFile("build/board", []byte("board binary"), 0755)
 	os.WriteFile("build/manage", []byte("manage binary"), 0755)
+	os.MkdirAll("build/armv6", 0755)
+	os.WriteFile("build/armv6/board", []byte("32-bit board binary"), 0755)
+	os.WriteFile("build/armv6/manage", []byte("32-bit manage binary"), 0755)
 	os.Symlink(filepath.Join(root, "deploy"), "deploy")
 	err := build([]string{"-version", "v1.0.0", "-commit", "abc", "-build", "7", "-channel", "stable", "-suffix", "-abc1234", "-out", "out"})
 	if err != nil {
@@ -26,7 +30,11 @@ func TestBuildPacksEveryManagedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, variant := range []string{"rpi234", "rpi5"} {
+	for variant, want := range map[string]struct{ asset, binary string }{
+		"rpi234": {"board-abc1234.xz", "board binary"},
+		"rpi5":   {"board-abc1234.xz", "board binary"},
+		"rpi1":   {"board-armv6-abc1234.xz", "32-bit board binary"},
+	} {
 		data, err := os.ReadFile(filepath.Join("out", update.ManifestName(variant)))
 		if err != nil {
 			t.Fatal(err)
@@ -49,8 +57,14 @@ func TestBuildPacksEveryManagedFile(t *testing.T) {
 			}
 		}
 		board, _ := m.File(update.BoardPath)
-		if board.Asset != "board-abc1234.xz" || board.Mode != "0755" {
-			t.Errorf("board = %+v", board)
+		sum := sha256.Sum256([]byte(want.binary))
+		if board.Asset != want.asset || board.Mode != "0755" || board.SHA256 != hex.EncodeToString(sum[:]) {
+			t.Errorf("%s board = %+v", variant, board)
+		}
+		for name := range m.Assets {
+			if !slices.ContainsFunc(m.Files, func(f update.File) bool { return f.Asset == name }) {
+				t.Errorf("%s lists %s, which none of its files need", variant, name)
+			}
 		}
 	}
 }

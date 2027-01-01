@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage board and manager payloads in a copy of a DietPi ARM64 image.
+"""Stage board and manager payloads in a copy of a DietPi image.
 
 Requires Python 3 and mtools. Edits a copy through mtools, without mounting
 partitions, root privileges, or executing anything from the ARM image.
@@ -7,6 +7,7 @@ Then run prepare-image.sh on Linux to install the offline runtime.
 """
 
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -64,11 +65,14 @@ def managed_files():
 
 
 def build_image(base, board, output, manager, manifest):
+    # Only the first generation of Pis, which includes the Zero W, can't run 64-bit binaries.
+    first_pi = json.loads(manifest.read_text()).get("variant") == "rpi1"
+    bits, elf_class, machine = (32, b"\x01", b"\x28\x00") if first_pi else (64, b"\x02", b"\xb7\x00")
     for binary in (board, manager):
         with binary.open("rb") as source:
             header = source.read(20)
-        if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\xb7\x00":
-            raise ValueError("board and manager must be 64-bit little-endian ARM ELF binaries")
+        if (header[:6], header[18:20]) != (b"\x7fELF" + elf_class + b"\x01", machine):
+            raise ValueError(f"board and manager must be {bits}-bit little-endian ARM ELF binaries for this image")
     offset = boot_offset(base)
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}")
@@ -123,7 +127,7 @@ def build_image(base, board, output, manager, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-image", type=Path, required=True, help="uncompressed official DietPi RPi234 or RPi5 ARMv8 Trixie .img")
+    parser.add_argument("--base-image", type=Path, required=True, help="uncompressed official DietPi RPi1 ARMv6, RPi234 ARMv8 or RPi5 ARMv8 Trixie .img")
     parser.add_argument("--board", type=Path, required=True, help="binary from just board")
     parser.add_argument("--output", type=Path, required=True, help="new uncompressed .img to create")
     parser.add_argument("--manager", type=Path, required=True, help="binary from just manager")
